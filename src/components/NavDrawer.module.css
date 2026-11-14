@@ -17,6 +17,7 @@
     &[aria-current="page"] {
       --nl-bg: rgba(255, 255, 255, 0.25);
       border-color: rgba(255, 255, 255, 0.6);
+      font-weight: bold;
     }
   }
 }

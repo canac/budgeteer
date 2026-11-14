@@ -74,7 +74,7 @@ export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawe
         label="Months"
         leftSection={<IconCalendarMonth size={18} />}
         defaultOpened={currentMonth !== null}
-        fw="bold"
+        fw={currentMonth !== null ? "bold" : undefined}
       >
         <BudgetMonthSelector
           budgetMonths={budgetMonths}
@@ -87,7 +87,7 @@ export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawe
         label="Categories"
         leftSection={<IconCategory size={18} />}
         defaultOpened={category !== undefined}
-        fw="bold"
+        fw={category !== undefined ? "bold" : undefined}
       >
         <CategorySelector
           categories={categories}
