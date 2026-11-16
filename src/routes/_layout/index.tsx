@@ -62,12 +62,13 @@ export const Route = createFileRoute("/_layout/")({
 function OverviewPage() {
   const {
     month,
-    totalSpent,
-    totalBudgeted,
+    flexibleSpent,
+    flexibleBudgeted,
     monthProgressionPercentage,
     categories,
     leftoverBalance,
   } = Route.useLoaderData();
+  const flexibleRemaining = flexibleBudgeted - flexibleSpent;
 
   const isMobile = useMediaQuery("(max-width: 48em)");
 
@@ -80,9 +81,9 @@ function OverviewPage() {
     })),
     {
       category: "Total",
-      percentageSpent: totalBudgeted === 0 ? 1 : totalSpent / totalBudgeted,
-      spent: totalSpent,
-      budgetedAmount: totalBudgeted,
+      percentageSpent: flexibleBudgeted === 0 ? 1 : flexibleSpent / flexibleBudgeted,
+      spent: flexibleSpent,
+      budgetedAmount: flexibleBudgeted,
     },
   ];
 
@@ -95,14 +96,14 @@ function OverviewPage() {
           </MantineLink>
         </Title>
 
-        <SimpleGrid cols={{ base: 2, sm: 4 }}>
+        <SimpleGrid cols={2}>
           <Card shadow="sm">
             <Stack gap="xs">
               <Text size="sm" c="dimmed" fw={500}>
-                Total Spent
+                Flexible Remaining
               </Text>
-              <Text size="xl" fw={700}>
-                {formatCurrency(totalSpent)}
+              <Text className={amountSignClassname(flexibleRemaining)} size="xl" fw={700}>
+                {formatCurrency(flexibleRemaining)}
               </Text>
             </Stack>
           </Card>
@@ -110,29 +111,7 @@ function OverviewPage() {
           <Card shadow="sm">
             <Stack gap="xs">
               <Text size="sm" c="dimmed" fw={500}>
-                Total Budgeted
-              </Text>
-              <Text size="xl" fw={700}>
-                {formatCurrency(totalBudgeted)}
-              </Text>
-            </Stack>
-          </Card>
-
-          <Card shadow="sm">
-            <Stack gap="xs">
-              <Text size="sm" c="dimmed" fw={500}>
-                Remaining
-              </Text>
-              <Text className={amountSignClassname(totalBudgeted - totalSpent)} size="xl" fw={700}>
-                {formatCurrency(totalBudgeted - totalSpent)}
-              </Text>
-            </Stack>
-          </Card>
-
-          <Card shadow="sm">
-            <Stack gap="xs">
-              <Text size="sm" c="dimmed" fw={500}>
-                Leftover
+                All-Time Leftover
               </Text>
               <Text className={amountSignClassname(leftoverBalance)} size="xl" fw={700}>
                 {formatCurrency(leftoverBalance)}
@@ -143,7 +122,7 @@ function OverviewPage() {
 
         <Card shadow="sm">
           <Stack>
-            <Title order={3}>Spending by category</Title>
+            <Title order={3}>Flexible Spending</Title>
             <BarChart
               h={Math.max(300, chartData.length * 40)}
               data={chartData}

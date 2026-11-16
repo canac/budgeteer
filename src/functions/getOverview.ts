@@ -54,19 +54,16 @@ export const getOverview = createServerFn()
   .handler(async () => {
     const prisma = getPrisma();
     const budget = await getCurrentBudget();
-    const filteredBudgetCategories = budget.budgetCategories.filter(
+    const flexibleCategories = budget.budgetCategories.filter(
       (budgetCategory) => budgetCategory.category.flexible,
     );
-    const budgetCategories = await calculateBalances(
-      filteredBudgetCategories,
-      parseISO(budget.month),
-    );
+    const budgetCategories = await calculateBalances(flexibleCategories, parseISO(budget.month));
 
-    const totalSpent = budgetCategories.reduce(
+    const flexibleSpent = budgetCategories.reduce(
       (sum, budgetCategory) => sum + budgetCategory.spent,
       0,
     );
-    const totalBudgeted = filteredBudgetCategories.reduce(
+    const flexibleBudgeted = flexibleCategories.reduce(
       (sum, budgetCategory) => sum + budgetCategory.budgetedAmount,
       0,
     );
@@ -99,8 +96,8 @@ export const getOverview = createServerFn()
 
     return {
       month: budget.month,
-      totalSpent,
-      totalBudgeted,
+      flexibleSpent,
+      flexibleBudgeted,
       monthProgressionPercentage,
       categories: budgetCategories,
       income: budget.income,
