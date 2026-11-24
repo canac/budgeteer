@@ -7,22 +7,18 @@ allowBuilds:
   prisma: true
   sharp: false
   workerd: true
-
 autoDedupe: true
-
 lockfile:
   includeResolutionSettings: true
-
+minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - "@canac/*"
-
+minimumReleaseAgeExcludePrune: true
 patchedDependencies:
   "@tanstack/router-core@1.171.37": patches/@tanstack__router-core@1.171.37.patch
-
 permissions:
   "@tanstack/react-start":
     skills: true
-
 skills:
   dirs:
     - .claude/skills
