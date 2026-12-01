@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "mise x --secrets PLAID_ENV,PLAID_CLIENT_ID,PLAID_SECRET -- vite dev",
     "build": "pnpm db:generate && vite build",
-    "build:analyze": "ANALYZE=true pnpm build",
+    "build:analyze": "pnpm db:generate && vite build --config vite.analyze.config.ts",
     "start": "mise x --secrets PLAID_ENV,PLAID_CLIENT_ID,PLAID_SECRET -- vite start",
     "prepare": "lefthook install && wrangler types",
     "console": "mise x --secrets PLAID_ENV,PLAID_CLIENT_ID,PLAID_SECRET -- node repl.ts",
@@ -69,7 +69,7 @@
     "oxlint-tsgolint": "^7.0.2003",
     "pg": "^8.23.1",
     "typescript": "7.1.0-beta",
-    "vite": "^8.3.4",
+    "vite": "^8.4.0",
     "vitest": "^5.0.3",
     "wrangler": "^4.169.1"
   },

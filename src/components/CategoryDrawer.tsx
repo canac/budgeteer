@@ -3,6 +3,7 @@ import { IconHistory } from "@tabler/icons-react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import clsx from "clsx";
 import { parseISO, subMonths } from "date-fns";
+import type { loadCategoryDrawer } from "~/lib/categoryDrawerRoute";
 import { AddTransactionButton } from "~/components/AddTransactionButton";
 import { AddTransferButton } from "~/components/AddTransferButton";
 import { CategoryHeading } from "~/components/CategoryHeading";
@@ -11,42 +12,13 @@ import { EditIcon } from "~/components/EditIcon";
 import { ListRow } from "~/components/List";
 import { MantineActionIconLink } from "~/components/MantineActionIconLink";
 import { TransactionList } from "~/components/TransactionList";
-import { getBudgetCategory } from "~/functions/getBudgetCategory";
 import { setCategoryBalance } from "~/functions/setCategoryBalance";
 import { setCategoryBudgetedAmount } from "~/functions/setCategoryBudgetedAmount";
 import { setCategoryStartingBalance } from "~/functions/setCategoryStartingBalance";
 import { useEditableAmount } from "~/hooks/useEditableAmount";
 import { useOpened } from "~/hooks/useOpened";
-import {
-  amountSignClassname,
-  formatCurrency,
-  monthFormatter,
-  monthOnlyFormatter,
-} from "~/lib/formatters";
+import { amountSignClassname, formatCurrency, monthOnlyFormatter } from "~/lib/formatters";
 import classes from "./CategoryDrawer.module.css";
-
-/** Loader for a route that renders `CategoryDrawer`. */
-export async function loadCategoryDrawer({
-  params: { month, category },
-}: {
-  params: { month: string; category: string };
-}) {
-  const budgetCategory = await getBudgetCategory({ data: { month, categoryId: category } });
-  return { budgetCategory };
-}
-
-/** Head for a route that renders `CategoryDrawer`. */
-export function categoryDrawerHead({
-  loaderData,
-  params,
-}: {
-  loaderData?: Awaited<ReturnType<typeof loadCategoryDrawer>>;
-  params: { month: string };
-}) {
-  const category = loaderData?.budgetCategory.category.name;
-  const month = monthFormatter.format(parseISO(params.month));
-  return { meta: [{ title: `${category ?? "Category"} - ${month} | Budgeteer` }] };
-}
 
 interface CategoryDrawerProps {
   budgetCategory: Awaited<ReturnType<typeof loadCategoryDrawer>>["budgetCategory"];

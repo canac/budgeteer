@@ -19,6 +19,8 @@ patchedDependencies:
 permissions:
   "@tanstack/react-start":
     skills: true
+publicHoistPattern:
+  - rolldown
 skills:
   dirs:
     - .claude/skills
