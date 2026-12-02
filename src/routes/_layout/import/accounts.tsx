@@ -28,8 +28,6 @@ import { useCallback, useEffect, useState } from "react";
 import { usePlaidLink, type PlaidLinkOnExit, type PlaidLinkOnSuccess } from "react-plaid-link";
 import { extractErrorMessage } from "src/lib/error";
 import invariant from "tiny-invariant";
-import { showNotification } from "~/components/LazyNotifications";
-import { List, ListRow } from "~/components/List";
 import { createLinkToken as createLinkTokenFn } from "~/functions/createLinkToken";
 import { createUpdateLinkToken as createUpdateLinkTokenFn } from "~/functions/createUpdateLinkToken";
 import { exchangePublicToken as exchangePublicTokenFn } from "~/functions/exchangePublicToken";
@@ -38,7 +36,9 @@ import { getExternalConnections } from "~/functions/getExternalConnections";
 import { markConnectionReconnected as markConnectionReconnectedFn } from "~/functions/markConnectionReconnected";
 import { setExternalAccountArchived as setExternalAccountArchivedFn } from "~/functions/setExternalAccountArchived";
 import { setExternalAccountEnabled as setExternalAccountEnabledFn } from "~/functions/setExternalAccountEnabled";
-import classes from "./AccountsPage.module.css";
+import { showNotification } from "~/shared/LazyNotifications/LazyNotifications";
+import { List, ListRow } from "~/shared/List/List";
+import classes from "./accounts.module.css";
 
 export const Route = createFileRoute("/_layout/import/accounts")({
   component: AccountsPage,

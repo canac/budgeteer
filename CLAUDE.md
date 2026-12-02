@@ -14,6 +14,20 @@ The only allowed abbreviations are:
 - `tx` for `transaction`
 - `req`/`res` for `request`/`response`
 
+## File Layout
+
+Organize each file by who imports it, and move it when its importers change:
+
+- **Component-private**: one component → sibling in that component's folder. A child gets a subfolder once it has private files.
+- **Page-local**: one section → closest folder its importers share, under `-components/`, `-hooks/`, or `-lib/`. A route file owns its folder; a leaf route uses its parent's.
+- **Shared**: several sections, shared code, or the app shell (`__root.tsx`, `_layout.tsx`) → `src/shared/<Component>/`, `src/hooks/`, `src/lib/`.
+
+A section is one folder or top-level page under `src/routes/_layout/`.
+
+Each component gets a folder holding its CSS module, `Dynamic*` wrapper, and tests. Import by full path, no `index.ts` barrels. Name page CSS modules after the route file.
+
+`src/functions/` and server-only `src/lib/` helpers stay put.
+
 ## Tests
 
 Use helpers in `test/mocks.ts` to generate test data.

@@ -4,23 +4,23 @@ import { IconArrowsRightLeft, IconChevronLeft, IconChevronRight } from "@tabler/
 import { createFileRoute, Outlet, useMatchRoute, useRouter } from "@tanstack/react-router";
 import clsx from "clsx";
 import { addMonths, parseISO, startOfMonth, subMonths } from "date-fns";
-import { Clickable } from "~/components/Clickable";
-import {
-  DynamicLeftoversTransferModal,
-  preloadLeftoversTransferModal,
-} from "~/components/DynamicLeftoversTransferModal";
-import { EditIcon } from "~/components/EditIcon";
-import { MantineActionIconLink } from "~/components/MantineActionIconLink";
-import { MonthSwiper } from "~/components/MonthSwiper";
 import { getBudgetByMonth } from "~/functions/getBudgetByMonth";
 import { getBudgetMonths } from "~/functions/getBudgetMonths";
 import { setBudgetIncome } from "~/functions/setBudgetIncome";
-import { useEditableAmount } from "~/hooks/useEditableAmount";
 import { useToday } from "~/hooks/useToday";
 import { amountSignClassname, formatCurrency, monthFormatter } from "~/lib/formatters";
 import { toISOMonthString } from "~/lib/iso";
 import { preloadOnHover } from "~/lib/preloadOnHover";
-import classes from "./BudgetPage.module.css";
+import { Clickable } from "~/shared/Clickable/Clickable";
+import { EditIcon } from "~/shared/EditIcon/EditIcon";
+import classes from "./$month.module.css";
+import {
+  DynamicLeftoversTransferModal,
+  preloadLeftoversTransferModal,
+} from "./$month/-components/LeftoversTransferModal/DynamicLeftoversTransferModal";
+import { MantineActionIconLink } from "./$month/-components/MantineActionIconLink/MantineActionIconLink";
+import { MonthSwiper } from "./$month/-components/MonthSwiper/MonthSwiper";
+import { useEditableAmount } from "./$month/-hooks/useEditableAmount";
 
 export const Route = createFileRoute("/_layout/budget/$month")({
   component: BudgetLayout,

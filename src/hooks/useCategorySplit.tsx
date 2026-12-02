@@ -1,10 +1,10 @@
 import type { UseFormReturnType } from "@mantine/form";
 import type { ReactNode } from "react";
 import type { CategorySplitFormValues } from "~/lib/categorySplit";
-import { CategoryMultiSelect } from "~/components/CategoryMultiSelect";
-import { CategorySplitFields } from "~/components/CategorySplitFields";
 import { reconcileCategoryAmounts, remainingAmount } from "~/lib/categorySplit";
 import { dollarsToPennies } from "~/lib/currencyConversion";
+import { CategoryMultiSelect } from "~/shared/CategoryMultiSelect/CategoryMultiSelect";
+import { CategorySplitFields } from "~/shared/CategorySplitFields/CategorySplitFields";
 
 interface CategoryWithBalance {
   id: string;

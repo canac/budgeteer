@@ -2,19 +2,19 @@ import { AppShell, Box, Burger, Container, Group, Loader } from "@mantine/core";
 import { useDisclosure, useMounted } from "@mantine/hooks";
 import { createFileRoute, Outlet, useParams, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { usePreloadWhenIdle } from "src/hooks/usePreloadWhenIdle";
-import { DynamicCreateMenu } from "~/components/DynamicCreateMenu";
-import { DynamicNavDrawer, preloadNavDrawer } from "~/components/DynamicNavDrawer";
-import { DynamicPreferencesModal } from "~/components/DynamicPreferencesModal";
-import { DynamicTransactionModal } from "~/components/DynamicTransactionModal";
-import { DynamicTransferModal } from "~/components/DynamicTransferModal";
-import { MantineLink } from "~/components/MantineLink";
 import { getBudgetMonths } from "~/functions/getBudgetMonths";
 import { getCategories } from "~/functions/getCategories";
 import { getUnreviewedTransactionCount } from "~/functions/getUnreviewedTransactionCount";
+import { usePreloadWhenIdle } from "~/hooks/usePreloadWhenIdle";
 import { useReduceMotion } from "~/hooks/useReduceMotion";
 import { useRouterLoading } from "~/hooks/useRouterLoading";
 import { preloadOnHover } from "~/lib/preloadOnHover";
+import { DynamicCreateMenu } from "~/shared/CreateMenu/DynamicCreateMenu";
+import { MantineLink } from "~/shared/MantineLink/MantineLink";
+import { DynamicNavDrawer, preloadNavDrawer } from "~/shared/NavDrawer/DynamicNavDrawer";
+import { DynamicPreferencesModal } from "~/shared/PreferencesModal/DynamicPreferencesModal";
+import { DynamicTransactionModal } from "~/shared/TransactionModal/DynamicTransactionModal";
+import { DynamicTransferModal } from "~/shared/TransferModal/DynamicTransferModal";
 
 export const Route = createFileRoute("/_layout")({
   component: LayoutRoute,

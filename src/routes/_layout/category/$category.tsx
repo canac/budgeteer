@@ -2,16 +2,16 @@ import { Button, Card, Grid, Group, Select, Stack, Switch, Text, Title } from "@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { parseISO, subMonths } from "date-fns";
 import { coerce, enum as enumType, object, optional, string } from "zod/mini";
-import { CategoryHeading } from "~/components/CategoryHeading";
-import { CategoryHistoryChart } from "~/components/CategoryHistoryChart";
-import { PageContainer } from "~/components/PageContainer";
-import { TransactionList } from "~/components/TransactionList";
 import { getCategoryHistory } from "~/functions/getCategoryHistory";
 import { useToday } from "~/hooks/useToday";
 import { range as makeRange } from "~/lib/collections";
 import { formatCurrency, monthFormatter, monthOnlyFormatter } from "~/lib/formatters";
 import { toISOMonthString } from "~/lib/iso";
-import classes from "./CategoryHistoryPage.module.css";
+import { CategoryHeading } from "~/shared/CategoryHeading/CategoryHeading";
+import { PageContainer } from "~/shared/PageContainer/PageContainer";
+import { TransactionList } from "~/shared/TransactionList/TransactionList";
+import classes from "./$category.module.css";
+import { CategoryHistoryChart } from "./-components/CategoryHistoryChart/CategoryHistoryChart";
 
 const ranges = ["current", "last1", "last3", "last6", "last12"] as const;
 type Range = (typeof ranges)[number];

@@ -3,15 +3,21 @@ import { useDisclosure } from "@mantine/hooks";
 import { IconArrowsUpDown, IconCheck, IconPlus } from "@tabler/icons-react";
 import { createFileRoute, getRouteApi, Outlet, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { CategoryItem, type CategoryViewMode } from "~/components/CategoryItem";
-import { DynamicCategoryModal, preloadCategoryModal } from "~/components/DynamicCategoryModal";
+import { useSyncedState } from "~/hooks/useSyncedState";
+import { preloadOnHover } from "~/lib/preloadOnHover";
+import {
+  DynamicCategoryModal,
+  preloadCategoryModal,
+} from "~/shared/CategoryModal/DynamicCategoryModal";
+import classes from "./categories.module.css";
+import {
+  CategoryItem,
+  type CategoryViewMode,
+} from "./categories/-components/CategoryItem/CategoryItem";
 import {
   DynamicSortableCategoryList,
   preloadSortableCategoryList,
-} from "~/components/DynamicSortableCategoryList";
-import { useSyncedState } from "~/hooks/useSyncedState";
-import { preloadOnHover } from "~/lib/preloadOnHover";
-import classes from "./CategoriesPage.module.css";
+} from "./categories/-components/SortableCategoryList/DynamicSortableCategoryList";
 
 export const Route = createFileRoute("/_layout/budget/$month/categories")({
   component: CategoriesPage,

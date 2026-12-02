@@ -5,13 +5,6 @@ import { useServerFn } from "@tanstack/react-start";
 import clsx from "clsx";
 import { useState } from "react";
 import { coerce, literal, object, optional, string, union } from "zod/mini";
-import {
-  DynamicReconcileTransactionModal,
-  preloadReconcileTransactionModal,
-} from "~/components/DynamicReconcileTransactionModal";
-import { ExternalAccountSelect } from "~/components/ExternalAccountSelect";
-import { showNotification } from "~/components/LazyNotifications";
-import { UnreviewedTransactions } from "~/components/UnreviewedTransactions";
 import { acknowledgeTransactionChange as acknowledgeTransactionChangeFn } from "~/functions/acknowledgeTransactionChange";
 import { getExternalAccounts } from "~/functions/getExternalAccounts";
 import {
@@ -24,7 +17,14 @@ import { restoreTransaction as restoreTransactionFn } from "~/functions/restoreT
 import { reviewTransaction as reviewTransactionFn } from "~/functions/reviewTransaction";
 import { usePreloadWhenIdle } from "~/hooks/usePreloadWhenIdle";
 import { useSyncedState } from "~/hooks/useSyncedState";
-import classes from "./ImportPage.module.css";
+import { ExternalAccountSelect } from "~/shared/ExternalAccountSelect/ExternalAccountSelect";
+import { showNotification } from "~/shared/LazyNotifications/LazyNotifications";
+import {
+  DynamicReconcileTransactionModal,
+  preloadReconcileTransactionModal,
+} from "./-components/ReconcileTransactionModal/DynamicReconcileTransactionModal";
+import { UnreviewedTransactions } from "./-components/UnreviewedTransactions/UnreviewedTransactions";
+import classes from "./index.module.css";
 
 const PAGE_SIZE = 25;
 

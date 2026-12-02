@@ -3,8 +3,6 @@ import { Card, Group, Paper, SimpleGrid, Stack, Text, Title } from "@mantine/cor
 import { useMediaQuery } from "@mantine/hooks";
 import { createFileRoute } from "@tanstack/react-router";
 import { parseISO } from "date-fns";
-import { MantineLink } from "~/components/MantineLink";
-import { PageContainer } from "~/components/PageContainer";
 import { getOverview } from "~/functions/getOverview";
 import {
   amountSignClassname,
@@ -12,6 +10,8 @@ import {
   monthFormatter,
   percentageFormatter,
 } from "~/lib/formatters";
+import { MantineLink } from "~/shared/MantineLink/MantineLink";
+import { PageContainer } from "~/shared/PageContainer/PageContainer";
 
 interface ChartDatum {
   category: string;

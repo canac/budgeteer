@@ -1,9 +1,9 @@
 import { Card, Group, Stack, Text, Title } from "@mantine/core";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { parseISO } from "date-fns";
-import { TransactionList } from "~/components/TransactionList";
 import { getBudgetTransactions } from "~/functions/getBudgetTransactions";
 import { monthFormatter } from "~/lib/formatters";
+import { TransactionList } from "~/shared/TransactionList/TransactionList";
 
 export const Route = createFileRoute("/_layout/budget/$month/transactions")({
   component: TransactionsPage,

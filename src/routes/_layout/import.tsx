@@ -1,6 +1,6 @@
 import { Stack, Tabs, Text, Title } from "@mantine/core";
 import { createFileRoute, Outlet, useMatchRoute, useNavigate } from "@tanstack/react-router";
-import { PageContainer } from "~/components/PageContainer";
+import { PageContainer } from "~/shared/PageContainer/PageContainer";
 
 export const Route = createFileRoute("/_layout/import")({
   component: ImportLayout,

@@ -3,9 +3,9 @@ import { IconSearch } from "@tabler/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import type { VendorRules } from "~/lib/ruleLookup";
-import { ImportRules } from "~/components/ImportRules";
 import { getImportRules } from "~/functions/getImportRules";
 import { pluck } from "~/lib/collections";
+import { ImportRules } from "./-components/ImportRules/ImportRules";
 
 function matchesSearch(rule: VendorRules, search: string) {
   const query = search.toLowerCase();

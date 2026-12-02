@@ -11,14 +11,14 @@ import {
 } from "@mantine/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { coerce, enum as enumType, object, optional, string } from "zod/mini";
-import { ExternalAccountSelect } from "~/components/ExternalAccountSelect";
-import { PageContainer } from "~/components/PageContainer";
-import { TransactionList } from "~/components/TransactionList";
 import { getCategories } from "~/functions/getCategories";
 import { getExternalAccounts } from "~/functions/getExternalAccounts";
 import { getVendors } from "~/functions/getVendors";
 import { searchTransactions } from "~/functions/searchTransactions";
 import { TransactionType } from "~/prisma/enums.ts";
+import { ExternalAccountSelect } from "~/shared/ExternalAccountSelect/ExternalAccountSelect";
+import { PageContainer } from "~/shared/PageContainer/PageContainer";
+import { TransactionList } from "~/shared/TransactionList/TransactionList";
 
 const PAGE_SIZE = 25;
 

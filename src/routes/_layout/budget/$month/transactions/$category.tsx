@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CategoryDrawer } from "~/components/CategoryDrawer";
-import { categoryDrawerHead, loadCategoryDrawer } from "~/lib/categoryDrawerRoute";
+import { CategoryDrawer } from "~/routes/_layout/budget/$month/-components/CategoryDrawer/CategoryDrawer";
+import {
+  categoryDrawerHead,
+  loadCategoryDrawer,
+} from "~/routes/_layout/budget/$month/-lib/categoryDrawerRoute";
 
 export const Route = createFileRoute("/_layout/budget/$month/transactions/$category")({
   component: CategoryDetailsPage,
