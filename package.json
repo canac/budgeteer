@@ -18,7 +18,7 @@
     "db:seed": "node seed.ts",
     "fmt": "oxfmt --write .",
     "lint": "oxlint",
-    "lint:ts": "tsc --noEmit --runExternalCode",
+    "typecheck": "tsc --noEmit --runExternalCode",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -62,7 +62,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "css-modules-content-mapper": "^0.1.1",
-    "lefthook": "^2.2.1",
+    "lefthook": "^2.2.4",
     "msw": "^2.15.0",
     "oxfmt": "^0.72.0",
     "oxlint": "^1.87.0",
