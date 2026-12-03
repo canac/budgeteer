@@ -3,6 +3,7 @@ import { defineConfig } from "oxlint";
 
 export default defineConfig({
   extends: [base],
+  ignorePatterns: ["src/routeTree.gen.ts"],
   plugins: ["react", "vitest"],
   categories: {
     suspicious: "error",
