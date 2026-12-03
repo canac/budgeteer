@@ -1,0 +1,46 @@
+name: CI
+
+on: push
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Format
+            run: pnpm fmt:check
+          - name: Lint
+            run: pnpm lint
+            prisma: true
+          - name: Type check
+            run: pnpm types:check
+            prisma: true
+          - name: Test
+            run: pnpm test
+            prisma: true
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: budgeteer_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: node
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - if: matrix.prisma
+        run: pnpm prisma generate
+      - run: ${{ matrix.run }}
