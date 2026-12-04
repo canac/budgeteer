@@ -51,7 +51,7 @@
   },
   "devDependencies": {
     "@canac/oxc-config": "^0.4.1",
-    "@cloudflare/vite-plugin": "^1.70.2",
+    "@cloudflare/vite-plugin": "^1.72.1",
     "@dotenvx/dotenvx": "^2.38.0",
     "@faker-js/faker": "^10.6.0",
     "@prisma/adapter-pg": "^7.10.0",
@@ -71,7 +71,7 @@
     "typescript": "7.1.0-beta",
     "vite": "^8.4.0",
     "vitest": "^5.0.3",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.171.0"
   },
   "devEngines": {
     "packageManager": {
