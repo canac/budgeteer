@@ -13,6 +13,7 @@ lockfile:
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - "@canac/*"
+  - "@cloudflare/vite-plugin@1.72.1"
 minimumReleaseAgeExcludePrune: true
 patchedDependencies:
   "@tanstack/router-core@1.171.37": patches/@tanstack__router-core@1.171.37.patch
