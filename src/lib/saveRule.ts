@@ -98,7 +98,7 @@ export async function saveRule({
   }
 
   if (scope === "amount") {
-    const amount = externalTransaction.amount;
+    const { amount } = externalTransaction;
     const amountRule = await tx.amountRule.upsert({
       where: { externalVendor_amount: { externalVendor, amount } },
       create: { externalVendor, amount },

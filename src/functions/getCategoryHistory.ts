@@ -86,7 +86,7 @@ export const getCategoryHistory = createServerFn()
     );
 
     const monthlyBreakdown = budgetCategories.map(({ budget, budgetedAmount }) => {
-      const month = budget.month;
+      const { month } = budget;
       const monthStart = toISODateString(parseISO(month));
       const monthEnd = toISODateString(endOfMonth(parseISO(month)));
       const spent = -transactionCategories

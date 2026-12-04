@@ -51,16 +51,16 @@ export function CategoryMultiSelect({
       ? [
           {
             group: "Recent categories",
-            items: suggestedCategories.map(toOption),
+            items: suggestedCategories.map((category) => toOption(category)),
           },
           {
             group: "All categories",
             items: sortedCategories
               .filter((category) => !suggestedDates.has(category.id))
-              .map(toOption),
+              .map((category) => toOption(category)),
           },
         ]
-      : sortedCategories.map(toOption);
+      : sortedCategories.map((category) => toOption(category));
 
   const [opened, { open, close }] = useDisclosure(false);
   const hasPicked = useRef(false);

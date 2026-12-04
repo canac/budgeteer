@@ -112,9 +112,9 @@ function ImportTransactionsPage() {
       .then(async ({ imported, failed }) => {
         void showNotification({
           title: failed ? "Import finished with errors" : "Import completed",
-          message:
-            `Imported ${imported} new transaction${imported === 1 ? "" : "s"}.` +
-            (failed ? ` ${failed} connection${failed === 1 ? "" : "s"} failed to sync.` : ""),
+          message: `Imported ${imported} new transaction${imported === 1 ? "" : "s"}.${
+            failed ? ` ${failed} connection${failed === 1 ? "" : "s"} failed to sync.` : ""
+          }`,
           color: failed ? "yellow" : "green",
         });
         await router.invalidate();

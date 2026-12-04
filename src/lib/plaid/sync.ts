@@ -158,7 +158,7 @@ export async function syncConnection(connection: ConnectionWithAccounts): Promis
     );
     const oldestIso = toISODateString(await getOldestBudgetDate());
 
-    let cursor = connection.cursor;
+    let { cursor } = connection;
     let imported = 0;
     let hasMore = true;
     /* oxlint-disable no-await-in-loop */

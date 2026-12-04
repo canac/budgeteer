@@ -27,7 +27,7 @@ const tablerImportsPlugin = {
   // The default id filter rejects TanStack Router's split route modules like `route.tsx?tsr-split=component`
   transform:
     typeof transform === "object" && transform.filter && !Array.isArray(transform.filter)
-      ? { ...transform, filter: { ...transform.filter, id: /\.[jt]sx?(\?.*)?$/ } }
+      ? { ...transform, filter: { ...transform.filter, id: /\.[jt]sx?(?:\?.*)?$/ } }
       : transform,
 };
 
@@ -52,7 +52,7 @@ const workerdPrisma: Plugin = {
 
 export default defineConfig({
   server: {
-    port: parseInt(process.env.PORT ?? "", 10) || 3000,
+    port: Number(process.env.PORT) || 3000,
   },
   build: {
     sourcemap: true,

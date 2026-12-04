@@ -52,7 +52,7 @@ export const editTransaction = createServerFn({ method: "POST" })
             );
           }),
           delete: mapNotNullish(existingCategories, (category) =>
-            !newCategories.has(category.categoryId) ? { id: category.id } : null,
+            newCategories.has(category.categoryId) ? null : { id: category.id },
           ),
         },
       },

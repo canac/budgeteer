@@ -140,11 +140,11 @@ export function ReviewTransactionModal({
 
   const handleSubmit = form.onSubmit(async (values) => {
     const updateAlias = values.updateAlias && values.vendor !== vendor;
-    const ruleScope: RuleScope = !values.remember
-      ? "none"
-      : values.amountOnly
+    const ruleScope: RuleScope = values.remember
+      ? values.amountOnly
         ? "amount"
-        : "vendor";
+        : "vendor"
+      : "none";
 
     await reviewTransaction({
       data: {

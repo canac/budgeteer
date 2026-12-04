@@ -24,7 +24,7 @@ export function getPrisma(): PrismaClient {
 
 export function setupSchema(): Promise<void> {
   setupPromise ??= (async () => {
-    const ddl = await readFile(process.env.TEST_DDL_PATH!, "utf8");
+    const ddl = await readFile(process.env.TEST_DDL_PATH!, "utf-8");
     const client = new Client({ connectionString: process.env.DATABASE_URL });
     await client.connect();
     try {

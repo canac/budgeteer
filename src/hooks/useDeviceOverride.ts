@@ -31,10 +31,10 @@ export function useDeviceOverride({
   const value = override ?? device;
 
   const toggle = () => {
-    if (!value === device) {
-      clearOverride();
-    } else {
+    if (value === device) {
       setOverride(!value);
+    } else {
+      clearOverride();
     }
   };
 

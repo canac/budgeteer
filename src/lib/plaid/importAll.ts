@@ -6,7 +6,9 @@ export async function importAllTransactions(): Promise<{ imported: number; faile
     where: { OR: [{ accounts: { none: {} } }, { accounts: { some: { enabled: true } } }] },
     include: { accounts: true },
   });
-  const results = await Promise.allSettled(connections.map(syncConnection));
+  const results = await Promise.allSettled(
+    connections.map((connection) => syncConnection(connection)),
+  );
   const imported = results.reduce(
     (sum, result) => sum + (result.status === "fulfilled" ? result.value.imported : 0),
     0,

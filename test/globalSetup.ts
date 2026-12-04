@@ -10,7 +10,7 @@ const execAsync = promisify(exec);
 const CACHE_DIR = path.join(process.cwd(), "node_modules", ".cache", "vitest-db");
 
 export async function setup() {
-  const runId = randomUUID().replace(/-/g, "").slice(0, 12);
+  const runId = randomUUID().replaceAll("-", "").slice(0, 12);
   await mkdir(CACHE_DIR, { recursive: true });
 
   const { stdout: ddl } = await execAsync(
