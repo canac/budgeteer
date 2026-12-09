@@ -64,7 +64,7 @@ export interface TransactionModalProps {
 }
 
 const amountSchema = number("Amount is required").check(
-  positive("Amount must not be greater than zero"),
+  positive("Amount must be greater than zero"),
 );
 
 const formSchema = object({
