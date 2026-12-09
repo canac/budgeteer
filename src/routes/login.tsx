@@ -2,7 +2,7 @@ import { Button, Container, Paper, PasswordInput, Stack, Title } from "@mantine/
 import { schemaResolver, useForm } from "@mantine/form";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn, useServerFn } from "@tanstack/react-start";
-import { minLength, object, string } from "zod/mini";
+import { minLength, object, pipe, string } from "valibot";
 import { login as loginServerFn } from "~/functions/login";
 import { isAuthenticated } from "~/lib/auth";
 
@@ -13,7 +13,7 @@ const checkLogin = createServerFn().handler(async () => {
 });
 
 const formSchema = object({
-  password: string().check(minLength(1, "Password is required")),
+  password: pipe(string(), minLength(1, "Password is required")),
 });
 
 export const Route = createFileRoute("/login")({

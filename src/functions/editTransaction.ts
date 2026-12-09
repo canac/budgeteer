@@ -1,18 +1,20 @@
 import { mapNotNullish } from "@std/collections";
 import { createServerFn } from "@tanstack/react-start";
-import { string } from "zod";
+import { objectAsync, pipeAsync, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
-import { transactionSchema } from "~/lib/transactionSchema";
+import { validate } from "~/lib/schemas";
+import { transactionEntries, transactionTotalCheck } from "~/lib/transactionSchema";
 import { ensureValid, validateTransactionDate } from "~/lib/validation";
 
-const inputSchema = transactionSchema.extend({
-  id: string(),
-});
+const inputSchema = pipeAsync(
+  objectAsync({ ...transactionEntries, id: string() }),
+  transactionTotalCheck(),
+);
 
 export const editTransaction = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { id, categories, ...attributes } }) => {
     const prisma = getPrisma();

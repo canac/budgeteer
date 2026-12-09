@@ -1,34 +1,40 @@
 import { createServerFn } from "@tanstack/react-start";
-import { array, boolean, discriminatedUnion, int, literal, number, object, string } from "zod";
+import {
+  array,
+  boolean,
+  literal,
+  minLength,
+  object,
+  optional,
+  pipe,
+  string,
+  variant,
+} from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { ruleScopeSchema, saveRule } from "~/lib/saveRule";
+import { pennies, validate } from "~/lib/schemas";
 
 const inputSchema = object({
   id: string(),
-  ruleScope: ruleScopeSchema.default("none"),
-  decision: discriminatedUnion("type", [
+  ruleScope: optional(ruleScopeSchema, "none"),
+  decision: variant("type", [
     object({
       type: literal("accept"),
-      vendor: string().min(1),
-      description: string().optional(),
+      vendor: pipe(string(), minLength(1)),
+      description: optional(string()),
       updateAlias: boolean(),
-      splits: array(
-        object({
-          categoryId: string(),
-          amount: number().check(int()),
-        }),
-      ).min(1),
+      splits: pipe(array(object({ categoryId: string(), amount: pennies() })), minLength(1)),
     }),
     object({
       type: literal("dismiss"),
-      vendorAlias: string().min(1).optional(),
+      vendorAlias: optional(pipe(string(), minLength(1))),
     }),
   ]),
 });
 
 export const reviewTransaction = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { id, ruleScope, decision } }) => {
     const prisma = getPrisma();

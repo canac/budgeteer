@@ -1,5 +1,5 @@
+import { object, safeParse } from "valibot";
 import { describe, expect, it } from "vitest";
-import { object, safeParse } from "zod/mini";
 import {
   categorySplitFields,
   reconcileCategoryAmounts,

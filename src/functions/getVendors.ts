@@ -1,19 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { subMonths } from "date-fns";
-import { number, object, optional } from "zod";
+import { number, object, optional, pipe, safeInteger } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { pluck } from "~/lib/collections";
 import { toISODateString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
+import { validate } from "~/lib/schemas";
 
 const inputSchema = optional(
   object({
-    months: optional(number()),
+    months: optional(pipe(number(), safeInteger())),
   }),
 );
 
 export const getVendors = createServerFn()
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data }) => {
     const months = data?.months;

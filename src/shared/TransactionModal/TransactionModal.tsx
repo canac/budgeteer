@@ -14,7 +14,7 @@ import {
 import { schemaResolver, useForm } from "@mantine/form";
 import { useState } from "react";
 import { extractErrorMessage } from "src/lib/error";
-import { boolean, minLength, number, object, positive, refine, string } from "zod/mini";
+import { boolean, check, forward, gtValue, minLength, number, object, pipe, string } from "valibot";
 import { createTransaction } from "~/functions/createTransaction";
 import { editTransaction } from "~/functions/editTransaction";
 import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
@@ -63,24 +63,26 @@ export interface TransactionModalProps {
   readOnlyReason?: string;
 }
 
-const amountSchema = number("Amount is required").check(
-  positive("Amount must be greater than zero"),
+const amountSchema = pipe(
+  number("Amount is required"),
+  gtValue(0, "Amount must be greater than zero"),
 );
 
-const formSchema = object({
-  amount: amountSchema,
-  vendor: string().check(minLength(1, "Vendor is required")),
-  description: string(),
-  date: string("Date is required"),
-  isIncome: boolean(),
-  ...categorySplitFields,
-}).check(
-  refine(
-    (values) => splitTotalPennies(values.categoryAmounts) === dollarsToPennies(values.amount),
-    {
-      message: CATEGORY_TOTAL_MISMATCH,
-      path: ["categoryAmounts"],
-    },
+const formSchema = pipe(
+  object({
+    amount: amountSchema,
+    vendor: pipe(string(), minLength(1, "Vendor is required")),
+    description: string(),
+    date: string("Date is required"),
+    isIncome: boolean(),
+    ...categorySplitFields,
+  }),
+  forward(
+    check(
+      (values) => splitTotalPennies(values.categoryAmounts) === dollarsToPennies(values.amount),
+      CATEGORY_TOTAL_MISMATCH,
+    ),
+    ["categoryAmounts"],
   ),
 );
 

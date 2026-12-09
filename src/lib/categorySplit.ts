@@ -1,4 +1,4 @@
-import { array, minLength, number, object, positive, string } from "zod/mini";
+import { array, gtValue, minLength, number, object, pipe, string } from "valibot";
 import { find } from "~/lib/collections";
 import { dollarsToPennies } from "~/lib/currencyConversion";
 
@@ -14,11 +14,11 @@ export interface CategorySplitFormValues {
 
 /** The `selectedCategoryIds` + `categoryAmounts` fields shared by every transaction modal's form. */
 export const categorySplitFields = {
-  selectedCategoryIds: array(string()).check(minLength(1, "At least one category is required")),
+  selectedCategoryIds: pipe(array(string()), minLength(1, "At least one category is required")),
   categoryAmounts: array(
     object({
       categoryId: string(),
-      amount: number().check(positive("Amount must be greater than zero")),
+      amount: pipe(number(), gtValue(0, "Amount must be greater than zero")),
     }),
   ),
 };

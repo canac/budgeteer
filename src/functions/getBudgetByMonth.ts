@@ -2,14 +2,14 @@ import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { isAfter, isBefore, parseISO, startOfMonth } from "date-fns";
 import invariant from "tiny-invariant";
-import { object } from "zod";
+import { object } from "valibot";
 import { activeCategories } from "~/lib/activeCategories";
 import { requireAuth } from "~/lib/authMiddleware";
 import { calculateBalances } from "~/lib/calculateBalance";
 import { toISOMonthString } from "~/lib/iso";
 import { leftoversTransferWhere } from "~/lib/leftoversTransferWhere";
 import { getPrisma } from "~/lib/prisma";
-import { monthDate } from "~/lib/zod";
+import { monthDate, validate } from "~/lib/schemas";
 import { getFirstMonth } from "./getFirstMonth";
 
 async function getBudget(requestedMonth: Date) {
@@ -97,7 +97,7 @@ const inputSchema = object({
 });
 
 export const getBudgetByMonth = createServerFn()
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { month } }) => {
     const budget = await getBudget(month);

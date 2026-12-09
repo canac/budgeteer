@@ -1,15 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
-import { boolean, object, string } from "zod";
+import { boolean, minLength, object, pipe, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
+import { validate } from "~/lib/schemas";
 
 const inputSchema = object({
-  id: string().min(1),
+  id: pipe(string(), minLength(1)),
   enabled: boolean(),
 });
 
 export const setExternalAccountEnabled = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { id, enabled } }) => {
     return getPrisma().$transaction(async (tx) => {

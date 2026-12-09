@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start";
 import clsx from "clsx";
 import { useState } from "react";
-import { coerce, literal, object, optional, string, union } from "zod/mini";
+import { object, optional, picklist, pipe, string, toNumber, unknown } from "valibot";
 import { acknowledgeTransactionChange as acknowledgeTransactionChangeFn } from "~/functions/acknowledgeTransactionChange";
 import { getExternalAccounts } from "~/functions/getExternalAccounts";
 import {
@@ -31,8 +31,8 @@ const PAGE_SIZE = 25;
 type View = "unreviewed" | "changed" | "dismissed";
 
 const searchSchema = object({
-  page: optional(coerce.number()),
-  view: optional(union([literal("unreviewed"), literal("changed"), literal("dismissed")])),
+  page: optional(pipe(unknown(), toNumber())),
+  view: optional(picklist(["unreviewed", "changed", "dismissed"])),
   account: optional(string()),
 });
 

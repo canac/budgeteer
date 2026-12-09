@@ -1,18 +1,19 @@
 import { createServerFn } from "@tanstack/react-start";
-import { number, object, string } from "zod";
+import { gtValue, nullish, object, pipe, regex, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
+import { pennies, validate } from "~/lib/schemas";
 
 const transferSchema = object({
-  amount: number().int().positive(),
-  date: string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  amount: pipe(pennies(), gtValue(0)),
+  date: pipe(string(), regex(/^\d{4}-\d{2}-\d{2}$/)),
   sourceCategoryId: string(),
   destinationCategoryId: string(),
-  description: string().nullish(),
+  description: nullish(string()),
 });
 
 export const createTransfer = createServerFn({ method: "POST" })
-  .validator(transferSchema)
+  .validator(validate(transferSchema))
   .middleware([requireAuth])
   .handler(
     async ({ data: { amount, date, sourceCategoryId, destinationCategoryId, description } }) => {

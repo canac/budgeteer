@@ -1,16 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
-import { number, object, string } from "zod";
+import { gtValue, nullish, object, pipe, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
+import { pennies, validate } from "~/lib/schemas";
 
 const inputSchema = object({
   id: string(),
-  amount: number().int().positive(),
-  description: string().nullish(),
+  amount: pipe(pennies(), gtValue(0)),
+  description: nullish(string()),
 });
 
 export const editTransfer = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { id, amount, description } }) => {
     const prisma = getPrisma();

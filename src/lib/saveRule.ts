@@ -1,8 +1,8 @@
-import { literal, union } from "zod";
+import { picklist } from "valibot";
 import type { Prisma } from "~/prisma/client";
 import { pluck } from "~/lib/collections";
 
-export const ruleScopeSchema = union([literal("none"), literal("vendor"), literal("amount")]);
+export const ruleScopeSchema = picklist(["none", "vendor", "amount"]);
 
 export type RuleScope = "none" | "vendor" | "amount";
 

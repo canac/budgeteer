@@ -1,24 +1,29 @@
 import { createServerFn } from "@tanstack/react-start";
-import { enum as enumType, number, object, optional, string } from "zod";
+import { check, enum as enumType, object, optional, pipe, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
+import { page, pageSize, validate } from "~/lib/schemas";
 import { TransactionType } from "~/prisma/enums.ts";
 
-const inputSchema = object({
-  fromDate: optional(string()),
-  toDate: optional(string()),
-  categoryId: optional(string()),
-  vendor: optional(string()),
-  type: optional(enumType(TransactionType)),
-  accountId: optional(string()),
-  page: number().int().min(1).default(1),
-  pageSize: number().int().min(1).max(200),
-}).refine((filters) => Object.values(filters).some((filter) => typeof filter === "string"), {
-  message: "At least one filter is required",
-});
+const inputSchema = pipe(
+  object({
+    fromDate: optional(string()),
+    toDate: optional(string()),
+    categoryId: optional(string()),
+    vendor: optional(string()),
+    type: optional(enumType(TransactionType)),
+    accountId: optional(string()),
+    page: page(),
+    pageSize: pageSize(),
+  }),
+  check(
+    (filters) => Object.values(filters).some((filter) => typeof filter === "string"),
+    "At least one filter is required",
+  ),
+);
 
 export const searchTransactions = createServerFn()
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(
     async ({ data: { fromDate, toDate, categoryId, vendor, accountId, type, page, pageSize } }) => {

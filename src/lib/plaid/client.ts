@@ -1,4 +1,4 @@
-import type { ZodType } from "zod";
+import { parse, safeParse, type GenericSchema } from "valibot";
 import {
   accountsResponseSchema,
   exchangeResponseSchema,
@@ -35,17 +35,21 @@ function credentials(): { client_id: string; secret: string } {
 }
 
 export class PlaidClient {
-  async #post<T>(path: string, body: Record<string, unknown>, schema: ZodType<T>): Promise<T> {
+  async #post<T>(
+    path: string,
+    body: Record<string, unknown>,
+    schema: GenericSchema<unknown, T>,
+  ): Promise<T> {
     const res = await fetch(`${baseUrl()}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...credentials(), ...body }),
     });
     if (!res.ok) {
-      const parsed = plaidErrorSchema.safeParse(await res.json().catch(() => null));
-      throw new PlaidError(res.status, parsed.success ? (parsed.data.error_code ?? null) : null);
+      const parsed = safeParse(plaidErrorSchema, await res.json().catch(() => null));
+      throw new PlaidError(res.status, parsed.success ? (parsed.output.error_code ?? null) : null);
     }
-    return schema.parse(await res.json());
+    return parse(schema, await res.json());
   }
 
   /**

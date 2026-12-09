@@ -15,7 +15,7 @@ import { schemaResolver, useForm } from "@mantine/form";
 import { IconSwitch } from "@tabler/icons-react";
 import { useParams } from "@tanstack/react-router";
 import { endOfMonth, parseISO } from "date-fns";
-import { number, object, positive, refine, string } from "zod/mini";
+import { check, forward, gtValue, number, object, parse, pipe, string } from "valibot";
 import type { DeleteTransactionModalProps } from "~/shared/DeleteTransactionModal/DeleteTransactionModal";
 import { createTransfer } from "~/functions/createTransfer";
 import { editTransfer } from "~/functions/editTransfer";
@@ -36,16 +36,20 @@ import {
 } from "~/shared/DeleteTransactionModal/DynamicDeleteTransactionModal";
 import { ModalFooter } from "~/shared/ModalFooter/ModalFooter";
 
-const formSchema = object({
-  amount: number("Amount is required").check(positive("Amount must be greater than zero")),
-  sourceCategoryId: string("Source is required"),
-  destinationCategoryId: string("Destination is required"),
-  description: string(),
-}).check(
-  refine((values) => values.sourceCategoryId !== values.destinationCategoryId, {
-    message: "Source and destination categories must be different",
-    path: ["destinationCategoryId"],
+const formSchema = pipe(
+  object({
+    amount: pipe(number("Amount is required"), gtValue(0, "Amount must be greater than zero")),
+    sourceCategoryId: string("Source is required"),
+    destinationCategoryId: string("Destination is required"),
+    description: string(),
   }),
+  forward(
+    check(
+      (values) => values.sourceCategoryId !== values.destinationCategoryId,
+      "Source and destination categories must be different",
+    ),
+    ["destinationCategoryId"],
+  ),
 );
 
 export interface EditTransfer {
@@ -108,7 +112,7 @@ export function TransferModal({
       description: editingTransfer?.description ?? "",
     },
     validate: schemaResolver(formSchema, { sync: true }),
-    transformValues: (values) => formSchema.parse(values),
+    transformValues: (values) => parse(formSchema, values),
   });
 
   form.watch("sourceCategoryId", ({ value }) => {

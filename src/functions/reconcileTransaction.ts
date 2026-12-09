@@ -1,22 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
-import { array, number, object, string } from "zod";
+import { array, minLength, object, optional, pipe, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
+import { pennies, validate } from "~/lib/schemas";
 
 const inputSchema = object({
   id: string(),
-  categories: array(
-    object({
-      categoryId: string(),
-      amount: number().int(),
-    }),
-  )
-    .min(1)
-    .optional(),
+  categories: optional(
+    pipe(array(object({ categoryId: string(), amount: pennies() })), minLength(1)),
+  ),
 });
 
 export const reconcileTransaction = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { id, categories } }) => {
     const prisma = getPrisma();

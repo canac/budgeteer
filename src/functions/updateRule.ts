@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { array, discriminatedUnion, int, literal, number, strictObject, string } from "zod";
+import { array, literal, minLength, nullable, pipe, strictObject, string, variant } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import {
@@ -8,26 +8,27 @@ import {
   writeAmountRuleSplits,
   writeVendorRule,
 } from "~/lib/saveRule";
+import { pennies, validate } from "~/lib/schemas";
 
-const vendorOutcomeSchema = discriminatedUnion("type", [
+const vendorOutcomeSchema = variant("type", [
   strictObject({ type: literal("none") }),
   strictObject({ type: literal("categorize"), categoryId: string() }),
   strictObject({ type: literal("dismiss") }),
 ]);
 
-const amountOutcomeSchema = discriminatedUnion("type", [
+const amountOutcomeSchema = variant("type", [
   strictObject({
     type: literal("categorize"),
-    splits: array(strictObject({ categoryId: string(), amount: number().check(int()) })).min(1),
+    splits: pipe(array(strictObject({ categoryId: string(), amount: pennies() })), minLength(1)),
   }),
   strictObject({ type: literal("dismiss") }),
 ]);
 
-const inputSchema = discriminatedUnion("scope", [
+const inputSchema = variant("scope", [
   strictObject({
     scope: literal("vendor"),
     externalVendor: string(),
-    vendor: string().min(1).nullable(),
+    vendor: nullable(pipe(string(), minLength(1))),
     outcome: vendorOutcomeSchema,
   }),
   strictObject({
@@ -38,7 +39,7 @@ const inputSchema = discriminatedUnion("scope", [
 ]);
 
 export const updateRule = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data }) => {
     const prisma = getPrisma();

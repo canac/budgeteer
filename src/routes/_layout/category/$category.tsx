@@ -1,7 +1,7 @@
 import { Button, Card, Grid, Group, Select, Stack, Switch, Text, Title } from "@mantine/core";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { parseISO, subMonths } from "date-fns";
-import { coerce, enum as enumType, object, optional, string } from "zod/mini";
+import { object, optional, picklist, pipe, string, toBoolean, unknown } from "valibot";
 import { getCategoryHistory } from "~/functions/getCategoryHistory";
 import { useToday } from "~/hooks/useToday";
 import { range as makeRange } from "~/lib/collections";
@@ -18,9 +18,9 @@ type Range = (typeof ranges)[number];
 const DEFAULT_RANGE: Range = "last12";
 
 const searchSchema = object({
-  range: optional(enumType(ranges)),
+  range: optional(picklist(ranges)),
   month: optional(string()),
-  transfers: optional(coerce.boolean()),
+  transfers: optional(pipe(unknown(), toBoolean())),
 });
 
 function getRangeMonths(range: Range) {

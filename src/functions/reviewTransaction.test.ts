@@ -87,7 +87,7 @@ describe("reviewTransaction", () => {
 
   describe("accepting", () => {
     it("rejects a decision with no categories", async () => {
-      await expect(() => accept({ splits: [] })).rejects.toThrow("Too small");
+      await expect(() => accept({ splits: [] })).rejects.toThrow("Invalid length");
       expect(await prisma.transaction.count()).toBe(0);
     });
 

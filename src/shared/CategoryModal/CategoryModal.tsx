@@ -14,7 +14,7 @@ import { schemaResolver, useForm } from "@mantine/form";
 import { IconPigMoney, IconWallet } from "@tabler/icons-react";
 import { useState } from "react";
 import { extractErrorMessage } from "src/lib/error";
-import { boolean, minLength, object, string } from "zod/mini";
+import { boolean, minLength, object, pipe, string } from "valibot";
 import { createCategory } from "~/functions/createCategory";
 import { updateCategory } from "~/functions/updateCategory";
 import { useConfirmDelete } from "~/hooks/useConfirmDelete";
@@ -45,7 +45,7 @@ export interface CategoryModalProps {
 }
 
 const formSchema = object({
-  name: string().check(minLength(1, "Name is required")),
+  name: pipe(string(), minLength(1, "Name is required")),
   accumulating: boolean(),
   flexible: boolean(),
 });

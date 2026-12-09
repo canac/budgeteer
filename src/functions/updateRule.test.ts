@@ -139,7 +139,7 @@ describe("updateRule", () => {
             outcome: { type: "dismiss", categoryId: dining },
           },
         }),
-      ).rejects.toThrow(/unrecognized_keys/);
+      ).rejects.toThrow("Invalid key");
 
       expect(await vendorRule()).toBeNull();
     });

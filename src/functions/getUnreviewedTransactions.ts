@@ -1,10 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
-import { literal, number, object, optional, string, union } from "zod";
+import { object, optional, picklist, string } from "valibot";
 import type { Prisma } from "~/prisma/client";
 import { requireAuth } from "~/lib/authMiddleware";
 import { find, pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
 import { loadRules, type RuleOutcome, type VendorRules } from "~/lib/ruleLookup";
+import { page, pageSize, validate } from "~/lib/schemas";
 
 interface Suggestion {
   vendorAlias: string | null;
@@ -49,16 +50,14 @@ const viewWheres = {
 } satisfies Record<View, Prisma.ExternalTransactionWhereInput>;
 
 const inputSchema = object({
-  page: number().int().min(1).default(1),
-  pageSize: number().int().min(1).max(200),
-  view: union([literal("unreviewed"), literal("changed"), literal("dismissed")]).default(
-    "unreviewed",
-  ),
+  page: page(),
+  pageSize: pageSize(),
+  view: optional(picklist(["unreviewed", "changed", "dismissed"]), "unreviewed"),
   accountId: optional(string()),
 });
 
 export const getUnreviewedTransactions = createServerFn()
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { page, pageSize, view, accountId } }) => {
     const prisma = getPrisma();

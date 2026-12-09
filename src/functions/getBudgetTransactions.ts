@@ -1,17 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth, startOfMonth } from "date-fns";
-import { object } from "zod";
+import { object } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { toISODateString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
-import { monthDate } from "~/lib/zod";
+import { monthDate, validate } from "~/lib/schemas";
 
 const inputSchema = object({
   month: monthDate(),
 });
 
 export const getBudgetTransactions = createServerFn()
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { month } }) => {
     const startDate = toISODateString(startOfMonth(month));

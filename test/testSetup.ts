@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
-import { ZodType } from "zod";
 import { disconnectPrisma, getPrisma, resetDatabase, setupSchema } from "./helpers";
 import { server } from "./mswServer";
 
@@ -10,17 +9,17 @@ process.env.PLAID_SECRET = "test_secret";
 vi.mock("@tanstack/react-start", async (importOriginal) => ({
   ...(await importOriginal()),
   createServerFn: () => {
-    let validator: ZodType | null = null;
+    let validator: ((input: unknown) => unknown) | null = null;
     const builder = {
-      validator: (schema: unknown) => {
-        validator = schema instanceof ZodType ? schema : null;
+      validator: (validatorFn: (input: unknown) => unknown) => {
+        validator = validatorFn;
         return builder;
       },
       middleware: () => builder,
       handler:
         (handlerFn: (ctx: unknown) => Promise<unknown>) => async (args?: { data?: unknown }) =>
           handlerFn({
-            data: validator ? await validator.parseAsync(args?.data) : args?.data,
+            data: validator ? await validator(args?.data) : args?.data,
           }),
     };
     return builder;

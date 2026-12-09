@@ -1,6 +1,6 @@
 import { Button, Modal, Stack, Text } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
-import { object, refine } from "zod/mini";
+import { check, forward, object, pipe } from "valibot";
 import type { UnreviewedTransaction } from "~/functions/getUnreviewedTransactions";
 import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
 import { reconcileTransaction } from "~/functions/reconcileTransaction";
@@ -36,11 +36,15 @@ export function ReconcileTransactionModal({
   const totalDollars = penniesToDollars(totalPennies);
   const existingCategories = transaction.transaction?.transactionCategories ?? [];
 
-  const formSchema = object(categorySplitFields).check(
-    refine((values) => splitTotalPennies(values.categoryAmounts) === totalPennies, {
-      message: CATEGORY_TOTAL_MISMATCH,
-      path: ["categoryAmounts"],
-    }),
+  const formSchema = pipe(
+    object(categorySplitFields),
+    forward(
+      check(
+        (values) => splitTotalPennies(values.categoryAmounts) === totalPennies,
+        CATEGORY_TOTAL_MISMATCH,
+      ),
+      ["categoryAmounts"],
+    ),
   );
 
   const form = useForm({

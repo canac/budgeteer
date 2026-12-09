@@ -1,19 +1,19 @@
 import { createServerFn } from "@tanstack/react-start";
-import { boolean, number, object, string } from "zod";
+import { boolean, minLength, minValue, object, optional, pipe, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
-import { monthString } from "~/lib/zod";
+import { monthString, pennies, validate } from "~/lib/schemas";
 
 const inputSchema = object({
   month: monthString(),
-  name: string().min(1),
-  budgetedAmount: number().min(0).default(0),
-  accumulating: boolean().optional(),
-  flexible: boolean().optional(),
+  name: pipe(string(), minLength(1)),
+  budgetedAmount: optional(pipe(pennies(), minValue(0)), 0),
+  accumulating: optional(boolean()),
+  flexible: optional(boolean()),
 });
 
 export const createCategory = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { month, name, budgetedAmount, accumulating, flexible } }) => {
     const prisma = getPrisma();

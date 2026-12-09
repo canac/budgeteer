@@ -1,15 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
-import { discriminatedUnion, literal, strictObject, string } from "zod";
+import { literal, strictObject, string, variant } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
+import { validate } from "~/lib/schemas";
 
-const inputSchema = discriminatedUnion("scope", [
+const inputSchema = variant("scope", [
   strictObject({ scope: literal("vendor"), externalVendor: string() }),
   strictObject({ scope: literal("amount"), id: string() }),
 ]);
 
 export const deleteRule = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data }) => {
     const prisma = getPrisma();

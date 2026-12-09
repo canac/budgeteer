@@ -13,7 +13,7 @@ import { schemaResolver, useForm } from "@mantine/form";
 import clsx from "clsx";
 import { parseISO } from "date-fns";
 import { useCallback } from "react";
-import { boolean, enum as enum_, minLength, object, refine, string } from "zod/mini";
+import { boolean, check, forward, minLength, object, picklist, pipe, string } from "valibot";
 import type { UnreviewedTransaction } from "~/functions/getUnreviewedTransactions";
 import type { RuleScope } from "~/lib/saveRule";
 import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
@@ -74,22 +74,24 @@ export function ReviewTransactionModal({
   const suggestedCategoryIds = suggestedSplits.map(({ category }) => category.id);
   const suggestedRemember = !suggestion || suggested !== null;
 
-  const formSchema = object({
-    outcome: enum_(["categorize", "dismiss"]),
-    vendor: string().check(minLength(1, "Vendor is required")),
-    description: string(),
-    ...categorySplitFields,
-    updateAlias: boolean(),
-    remember: boolean(),
-    amountOnly: boolean(),
-  }).check(
-    refine(
-      (values) =>
-        values.outcome === "dismiss" || splitTotalPennies(values.categoryAmounts) === totalPennies,
-      {
-        message: CATEGORY_TOTAL_MISMATCH,
-        path: ["categoryAmounts"],
-      },
+  const formSchema = pipe(
+    object({
+      outcome: picklist(["categorize", "dismiss"]),
+      vendor: pipe(string(), minLength(1, "Vendor is required")),
+      description: string(),
+      ...categorySplitFields,
+      updateAlias: boolean(),
+      remember: boolean(),
+      amountOnly: boolean(),
+    }),
+    forward(
+      check(
+        (values) =>
+          values.outcome === "dismiss" ||
+          splitTotalPennies(values.categoryAmounts) === totalPennies,
+        CATEGORY_TOTAL_MISMATCH,
+      ),
+      ["categoryAmounts"],
     ),
   );
 

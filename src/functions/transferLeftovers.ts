@@ -1,13 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth } from "date-fns";
-import { object, string } from "zod";
+import { object, string } from "valibot";
 import { activeCategories } from "~/lib/activeCategories";
 import { requireAuth } from "~/lib/authMiddleware";
 import { calculateBalances } from "~/lib/calculateBalance";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { leftoversTransferWhere } from "~/lib/leftoversTransferWhere";
 import { getPrisma } from "~/lib/prisma";
-import { monthDate } from "~/lib/zod";
+import { monthDate, validate } from "~/lib/schemas";
 
 const inputSchema = object({
   month: monthDate(),
@@ -15,7 +15,7 @@ const inputSchema = object({
 });
 
 export const transferLeftovers = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { month, destinationCategoryId } }) => {
     const prisma = getPrisma();

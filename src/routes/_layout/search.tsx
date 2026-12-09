@@ -10,7 +10,7 @@ import {
   Title,
 } from "@mantine/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { coerce, enum as enumType, object, optional, string } from "zod/mini";
+import { enum as enumType, object, optional, pipe, string, toNumber, unknown } from "valibot";
 import { getCategories } from "~/functions/getCategories";
 import { getExternalAccounts } from "~/functions/getExternalAccounts";
 import { getVendors } from "~/functions/getVendors";
@@ -29,7 +29,7 @@ const searchSchema = object({
   vendor: optional(string()),
   type: optional(enumType(TransactionType)),
   account: optional(string()),
-  page: optional(coerce.number()),
+  page: optional(pipe(unknown(), toNumber())),
 });
 
 function hasFilter(search: {

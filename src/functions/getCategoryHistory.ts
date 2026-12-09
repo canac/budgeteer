@@ -1,23 +1,23 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth, parseISO } from "date-fns";
-import { boolean, object, string } from "zod";
+import { boolean, object, optional, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { pluck } from "~/lib/collections";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
+import { monthDate, validate } from "~/lib/schemas";
 import { validateCategoryDeletion } from "~/lib/validation";
-import { monthDate } from "~/lib/zod";
 
 const inputSchema = object({
   categoryId: string(),
   startMonth: monthDate(),
   endMonth: monthDate(),
-  includeTransfers: boolean().default(false),
+  includeTransfers: optional(boolean(), false),
 });
 
 export const getCategoryHistory = createServerFn()
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { categoryId, startMonth, endMonth, includeTransfers } }) => {
     const prisma = getPrisma();

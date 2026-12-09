@@ -1,18 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
-import { monthString } from "src/lib/zod";
-import { literal, object, string, union } from "zod";
+import { object, picklist, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
+import { monthString, validate } from "~/lib/schemas";
 
 const inputSchema = object({
   month: monthString(),
   categoryId: string(),
   targetId: string(),
-  direction: union([literal("before"), literal("after")]),
+  direction: picklist(["before", "after"]),
 });
 
 export const reorderCategory = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .middleware([requireAuth])
   .handler(async ({ data: { month, categoryId, targetId, direction } }) => {
     const prisma = getPrisma();

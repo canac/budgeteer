@@ -1,28 +1,48 @@
-import { array, number, object, string } from "zod";
+import {
+  array,
+  check,
+  checkAsync,
+  minLength,
+  object,
+  objectAsync,
+  optional,
+  pipe,
+  pipeAsync,
+  string,
+} from "valibot";
 import { getFirstMonth } from "~/functions/getFirstMonth";
+import { pennies } from "~/lib/schemas";
 
-const amountSchema = number()
-  .int()
-  .refine((value) => value !== 0, { error: "Must not be zero" });
+const amountSchema = pipe(
+  pennies(),
+  check((value) => value !== 0, "Must not be zero"),
+);
 
-export const transactionSchema = object({
+export const transactionEntries = {
   amount: amountSchema,
-  vendor: string().min(1),
-  description: string().optional(),
-  date: string().refine(
-    async (value) => {
+  vendor: pipe(string(), minLength(1)),
+  description: optional(string()),
+  date: pipeAsync(
+    string(),
+    checkAsync(async (value) => {
       const startDate = await getFirstMonth();
       return !startDate || value >= startDate;
-    },
-    { error: "Must not be before the first budget" },
+    }, "Must not be before the first budget"),
   ),
-  categories: array(
-    object({
-      categoryId: string(),
-      amount: amountSchema,
-    }),
-  ).min(1),
-}).refine(
-  (value) => value.amount === value.categories.reduce((sum, category) => sum + category.amount, 0),
-  { error: "Amount must equal the sum of category amounts." },
+  categories: pipe(array(object({ categoryId: string(), amount: amountSchema })), minLength(1)),
+};
+
+export function transactionTotalCheck<
+  TInput extends { amount: number; categories: { amount: number }[] },
+>() {
+  return check<TInput, string>(
+    (value) =>
+      value.amount === value.categories.reduce((sum, category) => sum + category.amount, 0),
+    "Amount must equal the sum of category amounts.",
+  );
+}
+
+export const transactionSchema = pipeAsync(
+  objectAsync(transactionEntries),
+  transactionTotalCheck(),
 );

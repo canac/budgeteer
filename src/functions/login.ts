@@ -1,14 +1,15 @@
 import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { object, string } from "zod";
+import { minLength, object, pipe, string } from "valibot";
 import { authenticateWithPassword } from "~/lib/auth";
+import { validate } from "~/lib/schemas";
 
 const inputSchema = object({
-  password: string().min(1, "Password is required"),
+  password: pipe(string(), minLength(1, "Password is required")),
 });
 
 export const login = createServerFn({ method: "POST" })
-  .validator(inputSchema)
+  .validator(validate(inputSchema))
   .handler(async ({ data }) => {
     const success = await authenticateWithPassword(data.password);
     if (!success) {

@@ -1,7 +1,7 @@
 import { Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import { endOfMonth, parseISO } from "date-fns";
-import { object, string } from "zod/mini";
+import { object, parse, string } from "valibot";
 import { transferLeftovers } from "~/functions/transferLeftovers";
 import { useOpened } from "~/hooks/useOpened";
 import { useSortedCategories } from "~/hooks/useSortedCategories";
@@ -44,7 +44,7 @@ export function LeftoversTransferModal({
     validateInputOnBlur: true,
     initialValues: { destinationCategoryId: existingDestinationIds[0] ?? null },
     validate: schemaResolver(formSchema, { sync: true }),
-    transformValues: (values) => formSchema.parse(values),
+    transformValues: (values) => parse(formSchema, values),
   });
 
   const updating = existingDestinationIds.includes(form.values.destinationCategoryId ?? "");
