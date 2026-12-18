@@ -29,7 +29,7 @@ import { TransactionType } from "~/prisma/enums.ts";
 import { ExternalAccountSelect } from "~/shared/ExternalAccountSelect/ExternalAccountSelect";
 import { PageContainer } from "~/shared/PageContainer/PageContainer";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
-import { TransactionSortMenu } from "~/shared/TransactionSortMenu/TransactionSortMenu";
+import { TransactionsHeader } from "~/shared/TransactionsHeader/TransactionsHeader";
 
 const PAGE_SIZE = 25;
 
@@ -192,39 +192,42 @@ function SearchPage() {
             )}
           </Grid>
 
-          <Group justify="space-between">
-            <Group gap="sm">
-              <Text c="dimmed" size="sm">
-                {filtered
-                  ? `${total} transaction${total === 1 ? "" : "s"}`
-                  : "Set a filter to search"}
-              </Text>
-              <Button variant="subtle" onClick={clear} display={filtered ? "visible" : "none"}>
+          {filtered ? (
+            <Group>
+              <Button variant="subtle" onClick={clear}>
                 Clear filters
               </Button>
             </Group>
-            {filtered && (
-              <TransactionSortMenu
-                value={sort}
-                onChange={(newSort) => update({ sort: newSort === "amount" ? newSort : undefined })}
-              />
-            )}
-          </Group>
+          ) : (
+            <Text c="dimmed" size="sm">
+              Set a filter to search
+            </Text>
+          )}
         </Stack>
 
-        {filtered &&
-          (transactions.length === 0 ? (
-            <Text c="dimmed">No transactions found</Text>
-          ) : (
-            <Stack className="list-column">
-              <TransactionList transactions={transactions} showCategories />
-              {totalPages > 1 && (
-                <Group justify="center">
-                  <Pagination total={totalPages} value={page} onChange={handlePageChange} />
-                </Group>
-              )}
-            </Stack>
-          ))}
+        {filtered && (
+          <Stack className="list-column" gap="xs">
+            <TransactionsHeader
+              count={total}
+              sort={sort}
+              onSortChange={(newSort) =>
+                update({ sort: newSort === "amount" ? newSort : undefined })
+              }
+            />
+            {transactions.length === 0 ? (
+              <Text c="dimmed">No transactions found</Text>
+            ) : (
+              <Stack>
+                <TransactionList transactions={transactions} showCategories />
+                {totalPages > 1 && (
+                  <Group justify="center">
+                    <Pagination total={totalPages} value={page} onChange={handlePageChange} />
+                  </Group>
+                )}
+              </Stack>
+            )}
+          </Stack>
+        )}
       </Stack>
     </PageContainer>
   );

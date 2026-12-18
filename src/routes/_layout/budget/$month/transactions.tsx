@@ -1,4 +1,4 @@
-import { Card, Group, Stack, Text, Title } from "@mantine/core";
+import { Card, Stack } from "@mantine/core";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { parseISO } from "date-fns";
 import { useState } from "react";
@@ -6,7 +6,7 @@ import type { TransactionSort } from "~/lib/transactionSort";
 import { getBudgetTransactions } from "~/functions/getBudgetTransactions";
 import { monthFormatter } from "~/lib/formatters";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
-import { TransactionSortMenu } from "~/shared/TransactionSortMenu/TransactionSortMenu";
+import { TransactionsHeader } from "~/shared/TransactionsHeader/TransactionsHeader";
 
 export const Route = createFileRoute("/_layout/budget/$month/transactions")({
   component: TransactionsPage,
@@ -31,13 +31,7 @@ function TransactionsPage() {
     <>
       <Card shadow="sm">
         <Stack gap="xs">
-          <Group justify="space-between">
-            <Group gap="xs">
-              <Title order={2}>Transactions</Title>
-              <Text c="dimmed">{transactions.length}</Text>
-            </Group>
-            <TransactionSortMenu value={sort} onChange={setSort} />
-          </Group>
+          <TransactionsHeader count={transactions.length} sort={sort} onSortChange={setSort} />
           <TransactionList transactions={transactions} showCategories month={month} sort={sort} />
         </Stack>
       </Card>

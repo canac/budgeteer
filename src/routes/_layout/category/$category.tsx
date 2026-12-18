@@ -19,7 +19,7 @@ import { CategoryHeading } from "~/shared/CategoryHeading/CategoryHeading";
 import { PageContainer } from "~/shared/PageContainer/PageContainer";
 import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
-import { TransactionSortMenu } from "~/shared/TransactionSortMenu/TransactionSortMenu";
+import { TransactionsHeader } from "~/shared/TransactionsHeader/TransactionsHeader";
 import classes from "./$category.module.css";
 import { CategoryHistoryChart } from "./-components/CategoryHistoryChart/CategoryHistoryChart";
 
@@ -201,13 +201,14 @@ function CategoryHistoryPage() {
           </Stack>
         </Card>
 
-        <div className="list-column">
-          <Group justify="space-between" mb="md">
-            <Title order={3}>Transaction History</Title>
-            <TransactionSortMenu value={sort} onChange={setSort} />
-          </Group>
+        <Stack className="list-column" gap="xs">
+          <TransactionsHeader
+            count={categoryHistory.transactions.length}
+            sort={sort}
+            onSortChange={setSort}
+          />
           <TransactionList transactions={categoryHistory.transactions} sort={sort} />
-        </div>
+        </Stack>
       </Stack>
     </PageContainer>
   );
