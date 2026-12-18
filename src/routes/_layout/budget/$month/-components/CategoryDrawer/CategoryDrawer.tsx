@@ -3,6 +3,8 @@ import { IconHistory } from "@tabler/icons-react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import clsx from "clsx";
 import { parseISO, subMonths } from "date-fns";
+import { useState } from "react";
+import type { TransactionSort } from "~/lib/transactionSort";
 import type { loadCategoryDrawer } from "~/routes/_layout/budget/$month/-lib/categoryDrawerRoute";
 import { setCategoryBalance } from "~/functions/setCategoryBalance";
 import { setCategoryBudgetedAmount } from "~/functions/setCategoryBudgetedAmount";
@@ -17,6 +19,7 @@ import { EditIcon } from "~/shared/EditIcon/EditIcon";
 import { ListRow } from "~/shared/List/List";
 import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
+import { TransactionSortMenu } from "~/shared/TransactionSortMenu/TransactionSortMenu";
 import { AddTransactionButton } from "./AddTransactionButton";
 import { AddTransferButton } from "./AddTransferButton";
 import classes from "./CategoryDrawer.module.css";
@@ -30,6 +33,7 @@ interface CategoryDrawerProps {
 export function CategoryDrawer({ budgetCategory, month, category }: CategoryDrawerProps) {
   const router = useRouter();
   const navigate = useNavigate();
+  const [sort, setSort] = useState<TransactionSort>("date");
   const { close, modalProps } = useOpened({
     onClose: () => navigate({ to: "..", search: true }),
   });
@@ -135,29 +139,33 @@ export function CategoryDrawer({ budgetCategory, month, category }: CategoryDraw
             <Divider />
 
             <div>
-              <Title order={3}>
-                <Group gap="xs">
-                  Transactions
-                  {budgetCategory.category.deletedMonth === null && (
-                    <>
-                      <AddTransactionButton initialCategoryId={budgetCategory.category.id} />
-                      <AddTransferButton sourceCategoryId={budgetCategory.category.id} />
-                    </>
-                  )}
-                  <MantineActionIconLink
-                    variant="subtle"
-                    size="lg"
-                    aria-label="Full History"
-                    to="/category/$category"
-                    params={{ category }}
-                  >
-                    <IconHistory />
-                  </MantineActionIconLink>
-                </Group>
-              </Title>
+              <Group justify="space-between">
+                <Title order={3}>
+                  <Group gap="xs">
+                    Transactions
+                    {budgetCategory.category.deletedMonth === null && (
+                      <>
+                        <AddTransactionButton initialCategoryId={budgetCategory.category.id} />
+                        <AddTransferButton sourceCategoryId={budgetCategory.category.id} />
+                      </>
+                    )}
+                    <MantineActionIconLink
+                      variant="subtle"
+                      size="lg"
+                      aria-label="Full History"
+                      to="/category/$category"
+                      params={{ category }}
+                    >
+                      <IconHistory />
+                    </MantineActionIconLink>
+                  </Group>
+                </Title>
+                <TransactionSortMenu value={sort} onChange={setSort} />
+              </Group>
               <TransactionList
                 transactions={budgetCategory.transactions}
                 extraRows={transactionRows}
+                sort={sort}
               />
             </div>
           </Stack>

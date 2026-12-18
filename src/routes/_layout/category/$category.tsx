@@ -2,7 +2,9 @@ import { Button, Card, Group, Select, Stack, Switch, Text, Title } from "@mantin
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import clsx from "clsx";
 import { parseISO, subMonths } from "date-fns";
+import { useState } from "react";
 import { object, optional, picklist, pipe, string, toBoolean, unknown } from "valibot";
+import type { TransactionSort } from "~/lib/transactionSort";
 import { getCategoryHistory } from "~/functions/getCategoryHistory";
 import { useToday } from "~/hooks/useToday";
 import { range as makeRange } from "~/lib/collections";
@@ -17,6 +19,7 @@ import { CategoryHeading } from "~/shared/CategoryHeading/CategoryHeading";
 import { PageContainer } from "~/shared/PageContainer/PageContainer";
 import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
+import { TransactionSortMenu } from "~/shared/TransactionSortMenu/TransactionSortMenu";
 import classes from "./$category.module.css";
 import { CategoryHistoryChart } from "./-components/CategoryHistoryChart/CategoryHistoryChart";
 
@@ -98,6 +101,7 @@ function CategoryHistoryPage() {
   const router = useRouter();
   const today = useToday();
   const currentMonth = toISOMonthString(today);
+  const [sort, setSort] = useState<TransactionSort>("date");
 
   const { startMonth, endMonth, totalBudgeted, totalSpent, currentBalance } = categoryHistory;
   const startMonthFormatted = monthFormatter.format(parseISO(startMonth));
@@ -198,10 +202,11 @@ function CategoryHistoryPage() {
         </Card>
 
         <div className="list-column">
-          <Title order={3} mb="md">
-            Transaction History
-          </Title>
-          <TransactionList transactions={categoryHistory.transactions} />
+          <Group justify="space-between" mb="md">
+            <Title order={3}>Transaction History</Title>
+            <TransactionSortMenu value={sort} onChange={setSort} />
+          </Group>
+          <TransactionList transactions={categoryHistory.transactions} sort={sort} />
         </div>
       </Stack>
     </PageContainer>

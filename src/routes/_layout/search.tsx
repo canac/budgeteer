@@ -10,15 +10,26 @@ import {
   Title,
 } from "@mantine/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { enum as enumType, object, optional, pipe, string, toNumber, unknown } from "valibot";
+import {
+  enum as enumType,
+  object,
+  optional,
+  picklist,
+  pipe,
+  string,
+  toNumber,
+  unknown,
+} from "valibot";
 import { getCategories } from "~/functions/getCategories";
 import { getExternalAccounts } from "~/functions/getExternalAccounts";
 import { getVendors } from "~/functions/getVendors";
 import { searchTransactions } from "~/functions/searchTransactions";
+import { transactionSorts } from "~/lib/transactionSort";
 import { TransactionType } from "~/prisma/enums.ts";
 import { ExternalAccountSelect } from "~/shared/ExternalAccountSelect/ExternalAccountSelect";
 import { PageContainer } from "~/shared/PageContainer/PageContainer";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
+import { TransactionSortMenu } from "~/shared/TransactionSortMenu/TransactionSortMenu";
 
 const PAGE_SIZE = 25;
 
@@ -30,6 +41,7 @@ const searchSchema = object({
   type: optional(enumType(TransactionType)),
   account: optional(string()),
   page: optional(pipe(unknown(), toNumber())),
+  sort: optional(picklist(transactionSorts)),
 });
 
 function hasFilter(search: {
@@ -46,7 +58,7 @@ function hasFilter(search: {
 export const Route = createFileRoute("/_layout/search")({
   component: SearchPage,
   validateSearch: searchSchema,
-  loaderDeps: ({ search: { from, to, category, vendor, type, account, page } }) => ({
+  loaderDeps: ({ search: { from, to, category, vendor, type, account, page, sort } }) => ({
     from,
     to,
     category,
@@ -54,8 +66,9 @@ export const Route = createFileRoute("/_layout/search")({
     type,
     account,
     page,
+    sort,
   }),
-  loader: async ({ deps: { page, ...filters } }) => {
+  loader: async ({ deps: { page, sort, ...filters } }) => {
     const [categories, vendors, allAccounts] = await Promise.all([
       getCategories(),
       getVendors(),
@@ -73,6 +86,7 @@ export const Route = createFileRoute("/_layout/search")({
             accountId: filters.account,
             page,
             pageSize: PAGE_SIZE,
+            sort,
           },
         })
       : { transactions: [], total: 0 };
@@ -83,10 +97,10 @@ export const Route = createFileRoute("/_layout/search")({
 
 function SearchPage() {
   const { categories, vendors, accounts, transactions, total } = Route.useLoaderData();
-  const { page, ...filters } = Route.useSearch();
+  const { page, sort = "date", ...filters } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
 
-  const update = (patch: Partial<typeof filters>) =>
+  const update = (patch: Partial<typeof filters> & { sort?: "amount" }) =>
     navigate({
       search: (prev) => {
         // Reset to the first page
@@ -95,7 +109,7 @@ function SearchPage() {
       },
     });
 
-  const clear = () => navigate({ search: {} });
+  const clear = () => navigate({ search: (prev) => ({ sort: prev.sort }) });
 
   const handlePageChange = (newPage: number) =>
     navigate({ search: (prev) => ({ ...prev, page: newPage }) });
@@ -178,15 +192,23 @@ function SearchPage() {
             )}
           </Grid>
 
-          <Group gap="sm">
-            <Text c="dimmed" size="sm">
-              {filtered
-                ? `${total} transaction${total === 1 ? "" : "s"}`
-                : "Set a filter to search"}
-            </Text>
-            <Button variant="subtle" onClick={clear} display={filtered ? "visible" : "none"}>
-              Clear filters
-            </Button>
+          <Group justify="space-between">
+            <Group gap="sm">
+              <Text c="dimmed" size="sm">
+                {filtered
+                  ? `${total} transaction${total === 1 ? "" : "s"}`
+                  : "Set a filter to search"}
+              </Text>
+              <Button variant="subtle" onClick={clear} display={filtered ? "visible" : "none"}>
+                Clear filters
+              </Button>
+            </Group>
+            {filtered && (
+              <TransactionSortMenu
+                value={sort}
+                onChange={(newSort) => update({ sort: newSort === "amount" ? newSort : undefined })}
+              />
+            )}
           </Group>
         </Stack>
 

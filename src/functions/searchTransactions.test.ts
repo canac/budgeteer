@@ -194,6 +194,88 @@ describe("searchTransactions", () => {
     expect(pluck(page3.transactions, "vendor")).toEqual(["V0"]);
   });
 
+  it("sorts by absolute amount, largest first", async () => {
+    await Promise.all([
+      createTransaction({ vendor: "Small", date: "2025-02-20", amount: -500 }),
+      createTransaction({ vendor: "Refund", date: "2025-02-10", amount: 2000 }),
+      createTransaction({ vendor: "Big", date: "2025-02-01", amount: -9000 }),
+    ]);
+
+    const result = await searchTransactions({
+      data: { pageSize: 10, fromDate: "2025-01-01", sort: "amount" },
+    });
+    expect(pluck(result.transactions, "vendor")).toEqual(["Big", "Refund", "Small"]);
+  });
+
+  it("sorts transfers by the transfer amount", async () => {
+    const [source, destination] = await Promise.all([
+      createCategory({ name: "Source" }),
+      createCategory({ name: "Destination" }),
+    ]);
+    await Promise.all([
+      createTransaction({ vendor: "Purchase", date: "2025-02-20", amount: -500 }),
+      createTransaction({
+        vendor: "Transfer",
+        date: "2025-02-01",
+        type: "TRANSFER",
+        amount: 0,
+        transfer: {
+          create: {
+            amount: 1000,
+            sourceCategoryId: source.id,
+            destinationCategoryId: destination.id,
+          },
+        },
+      }),
+    ]);
+
+    const result = await searchTransactions({
+      data: { pageSize: 10, fromDate: "2025-01-01", sort: "amount" },
+    });
+    expect(pluck(result.transactions, "vendor")).toEqual(["Transfer", "Purchase"]);
+  });
+
+  it("breaks amount ties by newest date", async () => {
+    await Promise.all([
+      createTransaction({ vendor: "Old", date: "2025-02-01", amount: -100 }),
+      createTransaction({ vendor: "New", date: "2025-02-20", amount: 100 }),
+    ]);
+
+    const result = await searchTransactions({
+      data: { pageSize: 10, fromDate: "2025-01-01", sort: "amount" },
+    });
+    expect(pluck(result.transactions, "vendor")).toEqual(["New", "Old"]);
+  });
+
+  it("paginates across the amount order", async () => {
+    await Promise.all(
+      range(5).map((index) =>
+        createTransaction({
+          date: `2025-02-0${index + 1}`,
+          vendor: `V${index}`,
+          amount: -(5 - index) * 100,
+        }),
+      ),
+    );
+
+    const [page1, page2, page3] = await Promise.all(
+      [1, 2, 3].map((page) =>
+        searchTransactions({ data: { page, pageSize: 2, fromDate: "2025-01-01", sort: "amount" } }),
+      ),
+    );
+
+    expect(page1?.total).toBe(5);
+    expect(pluck(page1?.transactions ?? [], "vendor")).toEqual(["V0", "V1"]);
+    expect(pluck(page2?.transactions ?? [], "vendor")).toEqual(["V2", "V3"]);
+    expect(pluck(page3?.transactions ?? [], "vendor")).toEqual(["V4"]);
+  });
+
+  it("does not count the sort as a filter", async () => {
+    await expect(searchTransactions({ data: { pageSize: 10, sort: "amount" } })).rejects.toThrow(
+      "At least one filter is required",
+    );
+  });
+
   it("throws when no filter is provided", async () => {
     await expect(searchTransactions({ data: { pageSize: 10 } })).rejects.toThrow(
       "At least one filter is required",

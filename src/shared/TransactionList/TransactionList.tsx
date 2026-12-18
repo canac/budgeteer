@@ -11,6 +11,7 @@ import type { TransferModalProps } from "~/shared/TransferModal/TransferModal";
 import { getTransaction } from "~/functions/getTransaction";
 import { formatCurrency, shortDateFormatter } from "~/lib/formatters";
 import { preloadOnHover } from "~/lib/preloadOnHover";
+import { sortByAmount, type TransactionSort } from "~/lib/transactionSort";
 import { List, ListRow } from "~/shared/List/List";
 import {
   DynamicTransactionModal,
@@ -41,6 +42,8 @@ interface TransactionListProps {
   extraRows?: ReactNode;
   showCategories?: boolean;
   month?: string;
+  /** Sorts client-side; omit when the transactions arrive already sorted. */
+  sort?: TransactionSort;
 }
 
 const CategoryBadgeLink = createLink(
@@ -102,6 +105,11 @@ function TransferSourceBadge({
       Leftovers
     </Badge>
   );
+}
+
+// Per-category lists show this category's split, so transfers keep their direction
+function displayedAmount(transaction: ListTransaction, showCategories: boolean | undefined) {
+  return showCategories ? (transaction.transfer?.amount ?? transaction.amount) : transaction.amount;
 }
 
 function isLeftoversTransfer(transaction: ListTransaction) {
@@ -179,11 +187,16 @@ export function TransactionList({
   extraRows,
   showCategories,
   month,
+  sort,
 }: TransactionListProps) {
   const router = useRouter();
   const [editing, setEditing] = useState<Editing | null>(null);
 
   const handleUpdate = () => router.invalidate();
+  const sortedTransactions =
+    sort === "amount"
+      ? sortByAmount(transactions, (transaction) => displayedAmount(transaction, showCategories))
+      : transactions;
 
   const handleEdit = async (transaction: ListTransaction) => {
     const fetched = await getTransaction({
@@ -228,12 +241,9 @@ export function TransactionList({
         />
       )}
       <List className={clsx(classes.root, className)}>
-        {transactions.map((transaction) => {
+        {sortedTransactions.map((transaction) => {
           const income = transaction.type !== "TRANSFER" && transaction.amount >= 0;
-          // Per-category lists show this category's split, so transfers keep their direction
-          const amount = showCategories
-            ? (transaction.transfer?.amount ?? transaction.amount)
-            : transaction.amount;
+          const amount = displayedAmount(transaction, showCategories);
 
           return (
             <ListRow
