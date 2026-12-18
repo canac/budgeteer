@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth, parseISO } from "date-fns";
 import { boolean, object, optional, string } from "valibot";
 import { requireAuth } from "~/lib/authMiddleware";
+import { calculateCategoryBalance } from "~/lib/calculateBalance";
 import { pluck } from "~/lib/collections";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
@@ -28,48 +29,50 @@ export const getCategoryHistory = createServerFn()
       throw notFound();
     }
 
-    const [transactionCategories, budgetCategories, budgetMonths, deletable] = await Promise.all([
-      prisma.transactionCategory.findMany({
-        where: {
-          categoryId,
-          transaction: {
-            date: {
-              gte: toISODateString(startMonth),
-              lte: toISODateString(endOfMonth(endMonth)),
-            },
-            type: {
-              in: includeTransfers ? ["TRANSACTION", "TRANSFER"] : ["TRANSACTION"],
-            },
-          },
-        },
-        include: {
-          transaction: {
-            include: { transfer: true },
-          },
-        },
-        orderBy: [{ transaction: { date: "desc" } }, { transaction: { createdAt: "desc" } }],
-      }),
-      prisma.budgetCategory.findMany({
-        where: {
-          categoryId,
-          budget: {
-            month: {
-              gte: toISOMonthString(startMonth),
-              lte: toISOMonthString(endMonth),
+    const [transactionCategories, budgetCategories, budgetMonths, deletable, currentBalance] =
+      await Promise.all([
+        prisma.transactionCategory.findMany({
+          where: {
+            categoryId,
+            transaction: {
+              date: {
+                gte: toISODateString(startMonth),
+                lte: toISODateString(endOfMonth(endMonth)),
+              },
+              type: {
+                in: includeTransfers ? ["TRANSACTION", "TRANSFER"] : ["TRANSACTION"],
+              },
             },
           },
-        },
-        orderBy: [{ budget: { month: "asc" } }],
-        include: {
-          budget: true,
-        },
-      }),
-      prisma.budget.findMany({
-        where: { budgetCategories: { some: { categoryId } } },
-        select: { month: true },
-      }),
-      validateCategoryDeletion(categoryId, toISOMonthString(new Date())),
-    ]);
+          include: {
+            transaction: {
+              include: { transfer: true },
+            },
+          },
+          orderBy: [{ transaction: { date: "desc" } }, { transaction: { createdAt: "desc" } }],
+        }),
+        prisma.budgetCategory.findMany({
+          where: {
+            categoryId,
+            budget: {
+              month: {
+                gte: toISOMonthString(startMonth),
+                lte: toISOMonthString(endMonth),
+              },
+            },
+          },
+          orderBy: [{ budget: { month: "asc" } }],
+          include: {
+            budget: true,
+          },
+        }),
+        prisma.budget.findMany({
+          where: { budgetCategories: { some: { categoryId } } },
+          select: { month: true },
+        }),
+        validateCategoryDeletion(categoryId, toISOMonthString(new Date())),
+        calculateCategoryBalance({ month: new Date(), category }),
+      ]);
     const startBudgetCategory = budgetCategories[0];
     if (!startBudgetCategory) {
       throw notFound();
@@ -110,6 +113,7 @@ export const getCategoryHistory = createServerFn()
       })),
       totalBudgeted,
       totalSpent,
+      currentBalance,
       monthlyBreakdown,
       budgetMonths: pluck(budgetMonths, "month"),
       deletable,

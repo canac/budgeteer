@@ -1,4 +1,4 @@
-import { Divider, Drawer, Group, Progress, Stack, Text, Title } from "@mantine/core";
+import { Divider, Drawer, Group, Stack, Text, Title } from "@mantine/core";
 import { IconHistory } from "@tabler/icons-react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import clsx from "clsx";
@@ -8,13 +8,14 @@ import { setCategoryBalance } from "~/functions/setCategoryBalance";
 import { setCategoryBudgetedAmount } from "~/functions/setCategoryBudgetedAmount";
 import { setCategoryStartingBalance } from "~/functions/setCategoryStartingBalance";
 import { useOpened } from "~/hooks/useOpened";
-import { amountSignClassname, formatCurrency, monthOnlyFormatter } from "~/lib/formatters";
+import { amountSignClassname, monthOnlyFormatter } from "~/lib/formatters";
 import { MantineActionIconLink } from "~/routes/_layout/budget/$month/-components/MantineActionIconLink/MantineActionIconLink";
 import { useEditableAmount } from "~/routes/_layout/budget/$month/-hooks/useEditableAmount";
 import { CategoryHeading } from "~/shared/CategoryHeading/CategoryHeading";
 import { Clickable } from "~/shared/Clickable/Clickable";
 import { EditIcon } from "~/shared/EditIcon/EditIcon";
 import { ListRow } from "~/shared/List/List";
+import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
 import { AddTransactionButton } from "./AddTransactionButton";
 import { AddTransferButton } from "./AddTransferButton";
@@ -66,9 +67,6 @@ export function CategoryDrawer({ budgetCategory, month, category }: CategoryDraw
   };
 
   const { budgetedAmount } = budgetCategory.budgetCategory;
-  const percentageSpent =
-    (budgetedAmount === 0 ? 1 : -budgetCategory.transactionTotal / budgetedAmount) * 100;
-
   const previousMonthBalance = budgetCategory.startingBalance - budgetedAmount;
   const currentBalance = useEditableAmount({
     className: clsx(classes.balance, amountSignClassname(budgetCategory.currentBalance)),
@@ -123,7 +121,7 @@ export function CategoryDrawer({ budgetCategory, month, category }: CategoryDraw
         <Drawer.Body>
           <Stack gap="lg">
             <Clickable onClick={currentBalance.edit}>
-              <Text size="xs" fw="bold" c="dimmed" tt="uppercase">
+              <Text size="xs" fw="bold" c="dimmed">
                 Current Balance
               </Text>
               <Group gap={0} wrap="nowrap">
@@ -132,21 +130,7 @@ export function CategoryDrawer({ budgetCategory, month, category }: CategoryDraw
               </Group>
             </Clickable>
 
-            <div>
-              <Group justify="space-between" mb="xs">
-                <Text size="sm">Spent</Text>
-                <Text size="sm">
-                  <Text span fw="bold">
-                    {formatCurrency(-budgetCategory.transactionTotal)}
-                  </Text>{" "}
-                  of{" "}
-                  <Text span fw="bold">
-                    {formatCurrency(budgetCategory.budgetCategory.budgetedAmount)}
-                  </Text>
-                </Text>
-              </Group>
-              <Progress value={percentageSpent} color="green" flex={1} />
-            </div>
+            <SpentProgress spent={-budgetCategory.transactionTotal} budgeted={budgetedAmount} />
 
             <Divider />
 

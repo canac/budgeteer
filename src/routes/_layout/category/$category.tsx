@@ -1,14 +1,21 @@
-import { Button, Card, Grid, Group, Select, Stack, Switch, Text, Title } from "@mantine/core";
+import { Button, Card, Group, Select, Stack, Switch, Text, Title } from "@mantine/core";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import clsx from "clsx";
 import { parseISO, subMonths } from "date-fns";
 import { object, optional, picklist, pipe, string, toBoolean, unknown } from "valibot";
 import { getCategoryHistory } from "~/functions/getCategoryHistory";
 import { useToday } from "~/hooks/useToday";
 import { range as makeRange } from "~/lib/collections";
-import { formatCurrency, monthFormatter, monthOnlyFormatter } from "~/lib/formatters";
+import {
+  amountSignClassname,
+  formatCurrency,
+  monthFormatter,
+  monthOnlyFormatter,
+} from "~/lib/formatters";
 import { toISOMonthString } from "~/lib/iso";
 import { CategoryHeading } from "~/shared/CategoryHeading/CategoryHeading";
 import { PageContainer } from "~/shared/PageContainer/PageContainer";
+import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
 import classes from "./$category.module.css";
 import { CategoryHistoryChart } from "./-components/CategoryHistoryChart/CategoryHistoryChart";
@@ -70,9 +77,6 @@ const rangeOptions: Array<{ value: Range; label: string }> = [
   { value: "last12", label: "Last 12 months" },
 ];
 
-const statSpan = { base: 30, sm: 10, lg: 6 };
-const wideStatSpan = { base: 30, sm: 15, lg: 6 };
-
 function getMonthOptions(
   today: Date,
   budgetMonths: string[],
@@ -95,12 +99,9 @@ function CategoryHistoryPage() {
   const today = useToday();
   const currentMonth = toISOMonthString(today);
 
-  const { startMonth, endMonth, totalBudgeted, totalSpent } = categoryHistory;
+  const { startMonth, endMonth, totalBudgeted, totalSpent, currentBalance } = categoryHistory;
   const startMonthFormatted = monthFormatter.format(parseISO(startMonth));
   const endMonthFormatted = monthFormatter.format(parseISO(endMonth));
-  const totalTransactions = categoryHistory.transactions.length;
-  const monthCount = categoryHistory.monthlyBreakdown.length;
-  const percentageUsed = (totalBudgeted === 0 ? 1 : totalSpent / totalBudgeted) * 100;
 
   return (
     <PageContainer size="xl">
@@ -175,58 +176,19 @@ function CategoryHistoryPage() {
           </Group>
         </Stack>
 
-        <Grid
-          className={classes.stats}
-          gap="lg"
-          columns={30}
-          type="container"
-          breakpoints={{ xs: "36rem", sm: "48rem", md: "62rem", lg: "80rem", xl: "88rem" }}
-        >
-          <Grid.Col span={statSpan}>
-            <Card>
-              <Stack>
-                <Text className={classes.label}>Total Budgeted</Text>
-                <Text className={classes.value}>{formatCurrency(totalBudgeted)}</Text>
-              </Stack>
-            </Card>
-          </Grid.Col>
-          <Grid.Col span={statSpan}>
-            <Card>
-              <Stack>
-                <Text className={classes.label}>Total Spent</Text>
-                <Text className={classes.value} c={totalSpent > totalBudgeted ? "red" : undefined}>
-                  {formatCurrency(totalSpent)}
-                </Text>
-              </Stack>
-            </Card>
-          </Grid.Col>
-          <Grid.Col span={statSpan}>
-            <Card>
-              <Stack>
-                <Text className={classes.label}>Percentage Used</Text>
-                <Text className={classes.value} c={percentageUsed > 100 ? "red" : undefined}>
-                  {percentageUsed.toFixed(1)}%
-                </Text>
-              </Stack>
-            </Card>
-          </Grid.Col>
-          <Grid.Col span={wideStatSpan}>
-            <Card>
-              <Stack>
-                <Text className={classes.label}>Spent per Month</Text>
-                <Text className={classes.value}>{formatCurrency(totalSpent / monthCount)}</Text>
-              </Stack>
-            </Card>
-          </Grid.Col>
-          <Grid.Col span={wideStatSpan}>
-            <Card>
-              <Stack>
-                <Text className={classes.label}>Transactions per Month</Text>
-                <Text className={classes.value}>{(totalTransactions / monthCount).toFixed(1)}</Text>
-              </Stack>
-            </Card>
-          </Grid.Col>
-        </Grid>
+        <Card>
+          <Stack gap="lg">
+            <div>
+              <Text size="xs" fw="bold" c="dimmed">
+                Current Balance
+              </Text>
+              <Text className={clsx(classes.balance, amountSignClassname(currentBalance))}>
+                {formatCurrency(currentBalance)}
+              </Text>
+            </div>
+            <SpentProgress spent={totalSpent} budgeted={totalBudgeted} />
+          </Stack>
+        </Card>
 
         <Card>
           <Stack>

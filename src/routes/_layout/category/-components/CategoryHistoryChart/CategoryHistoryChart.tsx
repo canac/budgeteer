@@ -13,6 +13,8 @@ interface CategoryHistoryChartProps {
 }
 
 export function CategoryHistoryChart({ monthlyData }: CategoryHistoryChartProps) {
+  const average =
+    monthlyData.reduce((total, { spent }) => total + spent, 0) / Math.max(monthlyData.length, 1);
   const data = monthlyData.map(({ month, spent, budgeted }) => ({
     month: monthFormatter.format(parseISO(month)),
     spent,
@@ -40,6 +42,14 @@ export function CategoryHistoryChart({ monthlyData }: CategoryHistoryChartProps)
       data={data}
       dataKey="month"
       series={series}
+      referenceLines={[
+        {
+          y: average,
+          label: `Average spent ${formatCurrency(average)}`,
+          color: "red.6",
+          labelPosition: "insideTopRight",
+        },
+      ]}
       maxBarWidth={50}
       curveType="linear"
       valueFormatter={formatCurrency}

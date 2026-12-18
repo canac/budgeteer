@@ -1,5 +1,13 @@
-import { createBudget, createCategory, createVendorRule } from "test/mocks.ts";
+import { startOfMonth } from "date-fns";
+import {
+  createBudget,
+  createBudgetCategory,
+  createCategory,
+  createTransaction,
+  createVendorRule,
+} from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
+import { toISODateString, toISOMonthString } from "~/lib/iso.ts";
 import { getPrisma } from "../../test/helpers.ts";
 import { getCategoryHistory } from "./getCategoryHistory.ts";
 
@@ -19,6 +27,20 @@ describe("getCategoryHistory", () => {
   });
 
   it("returns the history for a single-month range", async () => {
+    const now = new Date();
+    const budget = await createBudget({ month: toISOMonthString(now) });
+    await Promise.all([
+      createBudgetCategory({
+        budgetedAmount: 3000,
+        category: { connect: { id: categoryId } },
+        budget: { connect: { id: budget.id } },
+      }),
+      createTransaction({
+        date: toISODateString(startOfMonth(now)),
+        transactionCategories: { create: { amount: -1000, categoryId } },
+      }),
+    ]);
+
     const result = await getCategoryHistory({
       data: { categoryId, startMonth: "2025-01", endMonth: "2025-01" },
     });
@@ -27,6 +49,7 @@ describe("getCategoryHistory", () => {
     expect(result.startMonth).toBe("2025-01");
     expect(result.totalBudgeted).toBe(5000);
     expect(result.monthlyBreakdown).toHaveLength(1);
+    expect(result.currentBalance).toBe(2000);
   });
 
   it("reports the category as deletable when nothing blocks deletion", async () => {
