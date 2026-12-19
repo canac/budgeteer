@@ -1,5 +1,6 @@
 import { picklist } from "valibot";
 import type { Prisma } from "~/prisma/client";
+import { cleanVendor } from "~/lib/cleanVendor";
 import { pluck } from "~/lib/collections";
 
 export const ruleScopeSchema = picklist(["none", "vendor", "amount"]);
@@ -87,7 +88,7 @@ export async function saveRule({
     assertRuleSplits(splits, externalTransaction.amount);
   }
 
-  const externalVendor = externalTransaction.vendor;
+  const externalVendor = cleanVendor(externalTransaction.vendor);
 
   if (newVendorAlias !== null) {
     await writeAlias(tx, externalVendor, newVendorAlias);

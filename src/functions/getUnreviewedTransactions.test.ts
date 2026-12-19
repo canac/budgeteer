@@ -173,6 +173,34 @@ describe("getUnreviewedTransactions", () => {
     expect(find(transactions, "vendor", "UNKNOWN")?.suggestion).toBeNull();
   });
 
+  it("matches rules ignoring trailing reference numbers on the vendor", async () => {
+    const category = await createCategory({ name: "Savings" });
+    await Promise.all([
+      createVendorRule({
+        externalVendor: "TRANSFER TO SAVINGS",
+        category: { connect: { id: category.id } },
+      }),
+      createExternalTransaction({ vendor: "TRANSFER TO SAVINGS XXXX1111", amount: -500, account }),
+    ]);
+
+    const { transactions } = await getUnreviewedTransactions({ data: { page: 1, pageSize: 10 } });
+
+    expect(transactions[0]?.suggestion).toMatchObject({
+      outcome: {
+        type: "categorize",
+        splits: [{ category: { id: category.id, name: "Savings" }, amount: -500 }],
+      },
+    });
+  });
+
+  it("returns the cleaned vendor", async () => {
+    await createExternalTransaction({ vendor: "TRANSFER TO SAVINGS XXXX1111", account });
+
+    const { transactions } = await getUnreviewedTransactions({ data: { page: 1, pageSize: 10 } });
+
+    expect(pluck(transactions, "vendor")).toEqual(["TRANSFER TO SAVINGS"]);
+  });
+
   it("suggests dismissing for a dismissing vendor rule", async () => {
     await Promise.all([
       createVendorAlias({ externalVendor: "BKVERIFY 88", vendor: "Bank Verify" }),

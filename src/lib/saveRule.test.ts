@@ -5,7 +5,7 @@ import { assertRuleSplits, saveRule } from "./saveRule.ts";
 
 describe("saveRule", () => {
   const prisma = getPrisma();
-  const externalTransaction = { vendor: "CHIPOTLE 1234", amount: -1245 };
+  const externalTransaction = { vendor: "CHIPOTLE ONLINE", amount: -1245 };
   const externalVendor = externalTransaction.vendor;
 
   const save = (options: Omit<Parameters<typeof saveRule>[0], "tx" | "externalTransaction">) =>
@@ -220,6 +220,38 @@ describe("saveRule", () => {
       expect(await alias()).toBeNull();
       expect(await vendorRule()).toBeNull();
       expect(await amountRules()).toEqual([]);
+    });
+  });
+
+  describe("trailing reference numbers", () => {
+    const saveNumbered = (
+      options: Omit<Parameters<typeof saveRule>[0], "tx" | "externalTransaction">,
+    ) =>
+      saveRule({
+        tx: prisma,
+        externalTransaction: { ...externalTransaction, vendor: `${externalVendor} #98765` },
+        ...options,
+      });
+
+    it("keys the alias and vendor rule without them", async () => {
+      await saveNumbered({
+        newVendorAlias: "Chipotle",
+        scope: "vendor",
+        splits: [{ categoryId: dining, amount: -1245 }],
+      });
+
+      expect(await alias()).toMatchObject({ vendor: "Chipotle" });
+      expect(await vendorRule()).toMatchObject({ categoryId: dining });
+    });
+
+    it("keys the amount rule without them", async () => {
+      await saveNumbered({
+        newVendorAlias: null,
+        scope: "amount",
+        splits: [{ categoryId: dining, amount: -1245 }],
+      });
+
+      expect(await amountRules()).toMatchObject([{ amount: -1245 }]);
     });
   });
 

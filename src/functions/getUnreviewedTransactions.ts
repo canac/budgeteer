@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { object, optional, picklist, string } from "valibot";
 import type { Prisma } from "~/prisma/client";
 import { requireAuth } from "~/lib/authMiddleware";
+import { cleanVendor } from "~/lib/cleanVendor";
 import { find, pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
 import { loadRules, type RuleOutcome, type VendorRules } from "~/lib/ruleLookup";
@@ -81,9 +82,13 @@ export const getUnreviewedTransactions = createServerFn()
     ]);
     const counts = { unreviewed, changed, dismissed };
 
-    const rules = await loadRules(pluck(transactions, "vendor"));
+    const cleaned = transactions.map((transaction) => ({
+      ...transaction,
+      vendor: cleanVendor(transaction.vendor),
+    }));
+    const rules = await loadRules(pluck(cleaned, "vendor"));
     return {
-      transactions: transactions.map((transaction) => {
+      transactions: cleaned.map((transaction) => {
         const vendorRules = rules.get(transaction.vendor);
         return {
           ...transaction,
