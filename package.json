@@ -18,7 +18,7 @@
     "types:check": "wrangler types --check && tsc --noEmit --runExternalCode",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
-    "lint": "oxlint",
+    "lint": "TSRS_LINT_RUN_EXTERNAL_CODE=1 oxlint",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -66,8 +66,8 @@
     "msw": "^2.15.0",
     "oxfmt": "^0.72.0",
     "oxlint": "^1.96.0",
-    "oxlint-tsgolint": "^7.0.2009",
     "pg": "^8.23.1",
+    "tsrs": "^7.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.0",
     "vitest": "^5.0.3",
