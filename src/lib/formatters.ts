@@ -47,7 +47,7 @@ export function formatRelativeDate(date: Date, now = new Date()): string {
   return relativeFormatter.format(differenceInYears(date, now), "year");
 }
 
-export const currencyFormatter = new Intl.NumberFormat("en-US", {
+const currencyFormatter = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
 });

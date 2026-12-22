@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { Client } from "pg";
 import { PrismaClient } from "~/prisma/client.ts";
 
-export const workerSchema = `test_${process.env.TEST_RUN_ID}_${process.env.VITEST_POOL_ID}`;
+const workerSchema = `test_${process.env.TEST_RUN_ID}_${process.env.VITEST_POOL_ID}`;
 
 let prisma: PrismaClient | null = null;
 let setupPromise: Promise<void> | null = null;

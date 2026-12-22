@@ -8,7 +8,7 @@ import { getPrisma } from "~/lib/prisma";
 /**
  * Find the current month's budget, creating it if necessary.
  */
-export const getCurrentBudget = createServerOnlyFn(async () => {
+const getCurrentBudget = createServerOnlyFn(async () => {
   const prisma = getPrisma();
   const month = toISOMonthString(new Date());
   const include = {

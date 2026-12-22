@@ -1,13 +1,13 @@
 import { array, boolean, nullish, number, object, string, type InferOutput } from "valibot";
 
-export const plaidAccountSchema = object({
+const plaidAccountSchema = object({
   account_id: string(),
   name: string(),
   type: string(),
 });
-export const plaidAccountsSchema = array(plaidAccountSchema);
+const plaidAccountsSchema = array(plaidAccountSchema);
 
-export const plaidTransactionSchema = object({
+const plaidTransactionSchema = object({
   transaction_id: string(),
   account_id: string(),
   amount: number(),
@@ -18,7 +18,7 @@ export const plaidTransactionSchema = object({
   pending: boolean(),
 });
 
-export const plaidRemovedTransactionSchema = object({ transaction_id: string() });
+const plaidRemovedTransactionSchema = object({ transaction_id: string() });
 
 export const plaidErrorSchema = object({ error_code: nullish(string()) });
 

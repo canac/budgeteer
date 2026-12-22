@@ -1,6 +1,6 @@
 import { getPrisma } from "~/lib/prisma";
 
-export interface RuleCategory {
+interface RuleCategory {
   id: string;
   name: string;
 }
