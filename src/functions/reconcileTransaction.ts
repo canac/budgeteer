@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { array, minLength, object, optional, pipe, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { pennies, validate } from "~/lib/schemas";
 
@@ -13,7 +12,6 @@ const inputSchema = object({
 
 export const reconcileTransaction = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { id, categories } }) => {
     const prisma = getPrisma();
     const externalTransaction = await prisma.externalTransaction.findUniqueOrThrow({

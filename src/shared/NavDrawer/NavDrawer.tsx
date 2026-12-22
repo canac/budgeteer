@@ -4,13 +4,10 @@ import {
   IconCategory,
   IconChartBar,
   IconFileImport,
-  IconLogout,
   IconSearch,
   IconSettings,
 } from "@tabler/icons-react";
 import { getRouteApi, useParams } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { logout as logoutServerFn } from "~/functions/logout";
 import { useOpened } from "~/hooks/useOpened";
 import { preloadOnHover } from "~/lib/preloadOnHover";
 import { preloadPreferencesModal } from "~/shared/PreferencesModal/DynamicPreferencesModal";
@@ -34,13 +31,7 @@ export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawe
     shouldThrow: false,
     select: (params) => params.category,
   });
-  const logout = useServerFn(logoutServerFn);
   const { close, modalProps } = useOpened({ onClose });
-
-  const handleLogout = async () => {
-    close();
-    await logout();
-  };
 
   return (
     <Drawer
@@ -117,12 +108,6 @@ export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawe
           close();
           onOpenPreferences();
         }}
-      />
-      <NavLink
-        component="button"
-        label="Logout"
-        leftSection={<IconLogout size={18} />}
-        onClick={handleLogout}
       />
     </Drawer>
   );

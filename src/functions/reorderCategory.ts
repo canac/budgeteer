@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { object, picklist, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { monthString, validate } from "~/lib/schemas";
 
@@ -13,7 +12,6 @@ const inputSchema = object({
 
 export const reorderCategory = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { month, categoryId, targetId, direction } }) => {
     const prisma = getPrisma();
     const [target, neighbor] = await prisma.category.findMany({

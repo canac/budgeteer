@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { object, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { validate } from "~/lib/schemas";
 
@@ -18,7 +17,6 @@ export interface CategorySuggestion {
 
 export const getVendorCategorySuggestions = createServerFn()
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { vendor } }): Promise<CategorySuggestion[]> => {
     const history = await getPrisma().transactionCategory.findMany({
       where: {

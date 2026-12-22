@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { object, optional, picklist, string } from "valibot";
 import type { Prisma } from "~/prisma/client";
-import { requireAuth } from "~/lib/authMiddleware";
 import { cleanVendor } from "~/lib/cleanVendor";
 import { find, pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
@@ -59,7 +58,6 @@ const inputSchema = object({
 
 export const getUnreviewedTransactions = createServerFn()
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { page, pageSize, view, accountId } }) => {
     const prisma = getPrisma();
     const accountWhere = accountId ? { accountId } : {};

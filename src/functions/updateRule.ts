@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { array, literal, minLength, nullable, pipe, strictObject, string, variant } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import {
   assertRuleSplits,
@@ -40,7 +39,6 @@ const inputSchema = variant("scope", [
 
 export const updateRule = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data }) => {
     const prisma = getPrisma();
     if (data.scope === "vendor") {

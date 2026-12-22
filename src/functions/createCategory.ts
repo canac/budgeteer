@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { boolean, minLength, minValue, object, optional, pipe, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { monthString, pennies, validate } from "~/lib/schemas";
 
@@ -14,7 +13,6 @@ const inputSchema = object({
 
 export const createCategory = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { month, name, budgetedAmount, accumulating, flexible } }) => {
     const prisma = getPrisma();
     const budget = await prisma.budget.findFirstOrThrow({

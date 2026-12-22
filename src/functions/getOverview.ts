@@ -1,7 +1,6 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getDaysInMonth, parseISO } from "date-fns";
 import type { BudgetInclude } from "~/prisma/models";
-import { requireAuth } from "~/lib/authMiddleware";
 import { calculateBalances } from "~/lib/calculateBalance";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
@@ -49,58 +48,56 @@ export const getCurrentBudget = createServerOnlyFn(async () => {
   });
 });
 
-export const getOverview = createServerFn()
-  .middleware([requireAuth])
-  .handler(async () => {
-    const prisma = getPrisma();
-    const budget = await getCurrentBudget();
-    const flexibleCategories = budget.budgetCategories.filter(
-      (budgetCategory) => budgetCategory.category.flexible,
-    );
-    const budgetCategories = await calculateBalances(flexibleCategories, parseISO(budget.month));
+export const getOverview = createServerFn().handler(async () => {
+  const prisma = getPrisma();
+  const budget = await getCurrentBudget();
+  const flexibleCategories = budget.budgetCategories.filter(
+    (budgetCategory) => budgetCategory.category.flexible,
+  );
+  const budgetCategories = await calculateBalances(flexibleCategories, parseISO(budget.month));
 
-    const flexibleSpent = budgetCategories.reduce(
-      (sum, budgetCategory) => sum + budgetCategory.spent,
-      0,
-    );
-    const flexibleBudgeted = flexibleCategories.reduce(
-      (sum, budgetCategory) => sum + budgetCategory.budgetedAmount,
-      0,
-    );
+  const flexibleSpent = budgetCategories.reduce(
+    (sum, budgetCategory) => sum + budgetCategory.spent,
+    0,
+  );
+  const flexibleBudgeted = flexibleCategories.reduce(
+    (sum, budgetCategory) => sum + budgetCategory.budgetedAmount,
+    0,
+  );
 
-    const now = new Date();
-    const totalDaysInMonth = getDaysInMonth(now);
-    const dayOfMonth = now.getDate();
-    const monthProgressionPercentage = dayOfMonth / totalDaysInMonth;
+  const now = new Date();
+  const totalDaysInMonth = getDaysInMonth(now);
+  const dayOfMonth = now.getDate();
+  const monthProgressionPercentage = dayOfMonth / totalDaysInMonth;
 
-    // Virtual leftover category capturing all non-accumulating categories from previous months
-    const currentMonthStart = toISODateString(parseISO(budget.month));
-    const [leftoverBudgeted, leftoverTransactions] = await Promise.all([
-      prisma.budgetCategory.aggregate({
-        _sum: { budgetedAmount: true },
-        where: {
-          category: { accumulating: false },
-          budget: { month: { lt: budget.month } },
-        },
-      }),
-      prisma.transactionCategory.aggregate({
-        _sum: { amount: true },
-        where: {
-          category: { accumulating: false },
-          transaction: { date: { lt: currentMonthStart } },
-        },
-      }),
-    ]);
-    const leftoverBalance =
-      (leftoverBudgeted._sum.budgetedAmount ?? 0) + (leftoverTransactions._sum.amount ?? 0);
+  // Virtual leftover category capturing all non-accumulating categories from previous months
+  const currentMonthStart = toISODateString(parseISO(budget.month));
+  const [leftoverBudgeted, leftoverTransactions] = await Promise.all([
+    prisma.budgetCategory.aggregate({
+      _sum: { budgetedAmount: true },
+      where: {
+        category: { accumulating: false },
+        budget: { month: { lt: budget.month } },
+      },
+    }),
+    prisma.transactionCategory.aggregate({
+      _sum: { amount: true },
+      where: {
+        category: { accumulating: false },
+        transaction: { date: { lt: currentMonthStart } },
+      },
+    }),
+  ]);
+  const leftoverBalance =
+    (leftoverBudgeted._sum.budgetedAmount ?? 0) + (leftoverTransactions._sum.amount ?? 0);
 
-    return {
-      month: budget.month,
-      flexibleSpent,
-      flexibleBudgeted,
-      monthProgressionPercentage,
-      categories: budgetCategories,
-      income: budget.income,
-      leftoverBalance,
-    };
-  });
+  return {
+    month: budget.month,
+    flexibleSpent,
+    flexibleBudgeted,
+    monthProgressionPercentage,
+    categories: budgetCategories,
+    income: budget.income,
+    leftoverBalance,
+  };
+});

@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { minLength, object, pipe, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { PlaidClient } from "~/lib/plaid/client";
 import { refreshAccounts } from "~/lib/plaid/sync";
 import { getPrisma } from "~/lib/prisma";
@@ -13,7 +12,6 @@ const inputSchema = object({
 
 export const exchangePublicToken = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { publicToken, institution } }) => {
     const client = new PlaidClient();
     const { accessToken, itemId } = await client.exchangePublicToken(publicToken);

@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { object, string } from "valibot";
 import { applyBalanceAdjustment } from "~/lib/applyBalanceAdjustment";
-import { requireAuth } from "~/lib/authMiddleware";
 import { calculateCategoryBalance } from "~/lib/calculateBalance";
 import { toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
@@ -15,7 +14,6 @@ const inputSchema = object({
 
 export const setCategoryBalance = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { categoryId, month, targetBalance } }) => {
     const monthString = toISOMonthString(month);
     const category = await getPrisma().category.findUniqueOrThrow({

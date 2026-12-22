@@ -2,7 +2,6 @@ import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth, parseISO } from "date-fns";
 import { boolean, object, optional, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { calculateCategoryBalance } from "~/lib/calculateBalance";
 import { pluck } from "~/lib/collections";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
@@ -19,7 +18,6 @@ const inputSchema = object({
 
 export const getCategoryHistory = createServerFn()
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { categoryId, startMonth, endMonth, includeTransfers } }) => {
     const prisma = getPrisma();
     const category = await prisma.category.findUnique({

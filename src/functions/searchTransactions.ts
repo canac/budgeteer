@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { check, enum as enumType, object, optional, picklist, pipe, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
 import { page, pageSize, validate } from "~/lib/schemas";
@@ -28,7 +27,6 @@ const inputSchema = pipe(
 
 export const searchTransactions = createServerFn()
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(
     async ({
       data: { fromDate, toDate, categoryId, vendor, accountId, type, page, pageSize, sort },

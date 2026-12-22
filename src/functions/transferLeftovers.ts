@@ -2,7 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth } from "date-fns";
 import { object, string } from "valibot";
 import { activeCategories } from "~/lib/activeCategories";
-import { requireAuth } from "~/lib/authMiddleware";
 import { calculateBalances } from "~/lib/calculateBalance";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { leftoversTransferWhere } from "~/lib/leftoversTransferWhere";
@@ -16,7 +15,6 @@ const inputSchema = object({
 
 export const transferLeftovers = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { month, destinationCategoryId } }) => {
     const prisma = getPrisma();
     const [existing, budget, destination] = await Promise.all([

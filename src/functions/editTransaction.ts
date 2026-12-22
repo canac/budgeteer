@@ -1,7 +1,6 @@
 import { mapNotNullish } from "@std/collections";
 import { createServerFn } from "@tanstack/react-start";
 import { objectAsync, pipeAsync, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
 import { validate } from "~/lib/schemas";
@@ -15,7 +14,6 @@ const inputSchema = pipeAsync(
 
 export const editTransaction = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { id, categories, ...attributes } }) => {
     const prisma = getPrisma();
     ensureValid(await validateTransactionDate(attributes.date, pluck(categories, "categoryId")));

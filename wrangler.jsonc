@@ -7,7 +7,7 @@
   "observability": { "enabled": true },
   "triggers": { "crons": ["0 */3 * * *"] },
   "secrets": {
-    "required": ["JWT_SECRET", "AUTH_PASSWORD", "PLAID_ENV", "PLAID_CLIENT_ID", "PLAID_SECRET"],
+    "required": ["PLAID_ENV", "PLAID_CLIENT_ID", "PLAID_SECRET"],
   },
   "hyperdrive": [
     {

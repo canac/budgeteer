@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { literal, strictObject, string, variant } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { validate } from "~/lib/schemas";
 
@@ -11,7 +10,6 @@ const inputSchema = variant("scope", [
 
 export const deleteRule = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data }) => {
     const prisma = getPrisma();
     if (data.scope === "amount") {

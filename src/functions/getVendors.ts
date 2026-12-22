@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { subMonths } from "date-fns";
 import { number, object, optional, pipe, safeInteger } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { pluck } from "~/lib/collections";
 import { toISODateString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
@@ -15,7 +14,6 @@ const inputSchema = optional(
 
 export const getVendors = createServerFn()
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data }) => {
     const months = data?.months;
     const vendors = await getPrisma().transaction.findMany({

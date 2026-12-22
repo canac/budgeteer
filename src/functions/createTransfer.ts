@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { gtValue, nullish, object, pipe, regex, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { pennies, validate } from "~/lib/schemas";
 
@@ -14,7 +13,6 @@ const transferSchema = object({
 
 export const createTransfer = createServerFn({ method: "POST" })
   .validator(validate(transferSchema))
-  .middleware([requireAuth])
   .handler(
     async ({ data: { amount, date, sourceCategoryId, destinationCategoryId, description } }) => {
       const transaction = await getPrisma().transaction.create({

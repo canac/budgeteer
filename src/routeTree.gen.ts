@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LayoutRouteImport } from './routes/_layout'
-import { Route as LoginRouteImport } from './routes/login'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutImportRouteImport } from './routes/_layout/import'
 import { Route as LayoutSearchRouteImport } from './routes/_layout/search'
@@ -27,11 +26,6 @@ import { Route as LayoutBudgetMonthTransactionsCategoryRouteImport } from './rou
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LayoutIndexRoute = LayoutIndexRouteImport.update({
@@ -106,7 +100,6 @@ const LayoutBudgetMonthTransactionsCategoryRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
-  '/login': typeof LoginRoute
   '/import': typeof LayoutImportRouteWithChildren
   '/search': typeof LayoutSearchRoute
   '/budget/$month': typeof LayoutBudgetMonthRouteWithChildren
@@ -121,7 +114,6 @@ export interface FileRoutesByFullPath {
   '/budget/$month/transactions/$category': typeof LayoutBudgetMonthTransactionsCategoryRoute
 }
 export interface FileRoutesByTo {
-  '/login': typeof LoginRoute
   '/search': typeof LayoutSearchRoute
   '/': typeof LayoutIndexRoute
   '/category/$category': typeof LayoutCategoryCategoryRoute
@@ -137,7 +129,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_layout': typeof LayoutRouteWithChildren
-  '/login': typeof LoginRoute
   '/_layout/import': typeof LayoutImportRouteWithChildren
   '/_layout/search': typeof LayoutSearchRoute
   '/_layout/': typeof LayoutIndexRoute
@@ -156,7 +147,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/login'
     | '/import'
     | '/search'
     | '/budget/$month'
@@ -171,7 +161,6 @@ export interface FileRouteTypes {
     | '/budget/$month/transactions/$category'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/login'
     | '/search'
     | '/'
     | '/category/$category'
@@ -186,7 +175,6 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_layout'
-    | '/login'
     | '/_layout/import'
     | '/_layout/search'
     | '/_layout/'
@@ -204,7 +192,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   LayoutRoute: typeof LayoutRouteWithChildren
-  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -214,13 +201,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof LayoutRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_layout/': {
@@ -401,7 +381,6 @@ const LayoutRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   LayoutRoute: LayoutRouteWithChildren,
-  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

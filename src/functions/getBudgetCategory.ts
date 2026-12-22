@@ -2,7 +2,6 @@ import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth, startOfMonth } from "date-fns";
 import { object, string } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { calculateCategoryBalance, calculateCategoryStartingBalance } from "~/lib/calculateBalance";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
@@ -16,7 +15,6 @@ const inputSchema = object({
 
 export const getBudgetCategory = createServerFn()
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { month, categoryId } }) => {
     const prisma = getPrisma();
     const monthString = toISOMonthString(month);

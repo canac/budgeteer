@@ -10,7 +10,6 @@ import {
   string,
   variant,
 } from "valibot";
-import { requireAuth } from "~/lib/authMiddleware";
 import { getPrisma } from "~/lib/prisma";
 import { ruleScopeSchema, saveRule } from "~/lib/saveRule";
 import { pennies, validate } from "~/lib/schemas";
@@ -35,7 +34,6 @@ const inputSchema = object({
 
 export const reviewTransaction = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
-  .middleware([requireAuth])
   .handler(async ({ data: { id, ruleScope, decision } }) => {
     const prisma = getPrisma();
     const externalTransaction = await prisma.externalTransaction.findUniqueOrThrow({
