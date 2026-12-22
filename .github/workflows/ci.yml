@@ -15,6 +15,9 @@ jobs:
           - name: Lint
             run: pnpm lint
             prisma: true
+          - name: Knip
+            run: pnpm knip
+            prisma: true
           - name: Type check
             run: pnpm types:check
             prisma: true
