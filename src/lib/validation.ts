@@ -36,6 +36,28 @@ export async function validateCategoryDeletion(
           ? invalid("Cannot delete categories with transactions in the current or future months")
           : valid(),
       ),
+    prisma.moveLine
+      .findFirst({
+        where: { categoryId, month: { gte: month } },
+        select: { id: true },
+      })
+      .then((line) =>
+        line
+          ? invalid("Cannot delete categories with transfers in the current or future months")
+          : valid(),
+      ),
+    prisma.balanceAdjustment
+      .findFirst({
+        where: { categoryId, month: { gte: month } },
+        select: { id: true },
+      })
+      .then((adjustment) =>
+        adjustment
+          ? invalid(
+              "Cannot delete categories with balance adjustments in the current or future months",
+            )
+          : valid(),
+      ),
     prisma.vendorRule
       .findFirst({
         where: { categoryId },

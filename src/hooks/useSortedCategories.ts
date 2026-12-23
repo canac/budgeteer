@@ -1,13 +1,7 @@
 import { getTopCategories } from "~/functions/getTopCategories";
 import { useServerFnData } from "~/hooks/useServerFnData";
 
-interface Category {
-  id: string;
-  name: string;
-  balance: number;
-}
-
-export function useSortedCategories(categories: Category[]) {
+export function useSortedCategories<Category extends { id: string }>(categories: Category[]) {
   const topCategoryIds = useServerFnData(getTopCategories) ?? [];
   const getRank = (category: Category) => {
     const topIndex = topCategoryIds.indexOf(category.id);

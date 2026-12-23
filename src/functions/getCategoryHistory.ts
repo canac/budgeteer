@@ -1,9 +1,16 @@
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { endOfMonth, parseISO } from "date-fns";
+import { endOfMonth } from "date-fns";
 import { boolean, object, optional, string } from "valibot";
+import {
+  moveRowInclude,
+  moveShareRow,
+  newestFirst,
+  transactionRow,
+  transactionRowInclude,
+} from "~/lib/activityRows";
 import { calculateCategoryBalance } from "~/lib/calculateBalance";
-import { pluck } from "~/lib/collections";
+import { find, pluck } from "~/lib/collections";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
 import { monthDate, validate } from "~/lib/schemas";
@@ -27,35 +34,37 @@ export const getCategoryHistory = createServerFn()
       throw notFound();
     }
 
-    const [transactionCategories, budgetCategories, budgetMonths, deletable, currentBalance] =
+    const startMonthString = toISOMonthString(startMonth);
+    const endMonthString = toISOMonthString(endMonth);
+    const [transactions, moves, budgetCategories, budgetMonths, deletable, currentBalance] =
       await Promise.all([
-        prisma.transactionCategory.findMany({
+        prisma.transaction.findMany({
           where: {
-            categoryId,
-            transaction: {
-              date: {
-                gte: toISODateString(startMonth),
-                lte: toISODateString(endOfMonth(endMonth)),
-              },
-              type: {
-                in: includeTransfers ? ["TRANSACTION", "TRANSFER"] : ["TRANSACTION"],
-              },
+            date: {
+              gte: toISODateString(startMonth),
+              lte: toISODateString(endOfMonth(endMonth)),
             },
+            transactionCategories: { some: { categoryId } },
           },
-          include: {
-            transaction: {
-              include: { transfer: true },
-            },
-          },
-          orderBy: [{ transaction: { date: "desc" } }, { transaction: { createdAt: "desc" } }],
+          include: transactionRowInclude,
         }),
+        includeTransfers
+          ? prisma.move.findMany({
+              where: {
+                lines: {
+                  some: { categoryId, month: { gte: startMonthString, lte: endMonthString } },
+                },
+              },
+              include: moveRowInclude,
+            })
+          : [],
         prisma.budgetCategory.findMany({
           where: {
             categoryId,
             budget: {
               month: {
-                gte: toISOMonthString(startMonth),
-                lte: toISOMonthString(endMonth),
+                gte: startMonthString,
+                lte: endMonthString,
               },
             },
           },
@@ -81,18 +90,25 @@ export const getCategoryHistory = createServerFn()
       0,
     );
 
-    const totalSpent = -transactionCategories.reduce(
-      (sum, transaction) => sum + transaction.amount,
-      0,
-    );
+    const countsHere = (line: { categoryId: string; month: string }) =>
+      line.categoryId === categoryId &&
+      line.month >= startMonthString &&
+      line.month <= endMonthString;
+    // Each amount is this category's share, keyed by the budget month it counts toward
+    const activity = [
+      ...transactions.map((transaction) => ({
+        month: transaction.date.slice(0, 7),
+        amount: find(transaction.transactionCategories, "categoryId", categoryId)?.amount ?? 0,
+      })),
+      ...moves.flatMap(({ lines }) => lines.filter((line) => countsHere(line))),
+    ];
+    const totalSpent = -activity.reduce((sum, { amount }) => sum + amount, 0);
 
     const monthlyBreakdown = budgetCategories.map(({ budget, budgetedAmount }) => {
       const { month } = budget;
-      const monthStart = toISODateString(parseISO(month));
-      const monthEnd = toISODateString(endOfMonth(parseISO(month)));
-      const spent = -transactionCategories
-        .filter(({ transaction }) => transaction.date >= monthStart && transaction.date <= monthEnd)
-        .reduce((sum, transaction) => sum + transaction.amount, 0);
+      const spent = -activity
+        .filter((entry) => entry.month === month)
+        .reduce((sum, { amount }) => sum + amount, 0);
 
       return {
         month,
@@ -101,14 +117,21 @@ export const getCategoryHistory = createServerFn()
       };
     });
 
+    const rows = [
+      ...transactions.map((transaction) =>
+        transactionRow(
+          transaction,
+          find(transaction.transactionCategories, "categoryId", categoryId)?.amount,
+        ),
+      ),
+      ...moves.map((move) => moveShareRow(move, (line) => countsHere(line))),
+    ].toSorted(newestFirst);
+
     return {
       category,
       startMonth: startBudgetCategory.budget.month,
-      endMonth: toISOMonthString(endMonth),
-      transactions: transactionCategories.map(({ amount, transaction }) => ({
-        ...transaction,
-        amount,
-      })),
+      endMonth: endMonthString,
+      transactions: rows,
       totalBudgeted,
       totalSpent,
       currentBalance,

@@ -1,12 +1,14 @@
 import type {
   AmountRuleCreateInput,
   AmountRuleSplitCreateInput,
+  BalanceAdjustmentCreateInput,
   BudgetCategoryCreateInput,
   BudgetCreateInput,
   CategoryCreateInput,
   ExternalAccountCreateInput,
   ExternalConnectionCreateInput,
   ExternalTransactionCreateInput,
+  MoveCreateInput,
   TransactionCreateInput,
   VendorAliasCreateInput,
   VendorRuleCreateInput,
@@ -76,6 +78,16 @@ export const transaction = (fields?: Partial<TransactionCreateInput>): Transacti
   ...fields,
 });
 
+export const move = (fields: WithRequired<MoveCreateInput, "lines">): MoveCreateInput => fields;
+
+export const balanceAdjustment = (
+  fields: WithRequired<BalanceAdjustmentCreateInput, "category">,
+): BalanceAdjustmentCreateInput => ({
+  amount: faker.number.int({ min: 100, max: 50000 }),
+  month: randomMonth(),
+  ...fields,
+});
+
 export const vendorAlias = (fields?: Partial<VendorAliasCreateInput>): VendorAliasCreateInput => ({
   externalVendor: faker.company.name().toUpperCase(),
   vendor: faker.company.name(),
@@ -117,6 +129,12 @@ export const createCategory = (...args: Parameters<typeof category>) =>
 
 export const createTransaction = (...args: Parameters<typeof transaction>) =>
   getPrisma().transaction.create({ data: transaction(...args) });
+
+export const createMove = (...args: Parameters<typeof move>) =>
+  getPrisma().move.create({ data: move(...args) });
+
+export const createBalanceAdjustment = (...args: Parameters<typeof balanceAdjustment>) =>
+  getPrisma().balanceAdjustment.create({ data: balanceAdjustment(...args) });
 
 export const createVendorAlias = (...args: Parameters<typeof vendorAlias>) =>
   getPrisma().vendorAlias.create({ data: vendorAlias(...args) });

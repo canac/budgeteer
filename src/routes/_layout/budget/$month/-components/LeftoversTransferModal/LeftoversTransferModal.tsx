@@ -1,4 +1,4 @@
-import { Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Modal, Select, Stack, Text } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import { endOfMonth, parseISO } from "date-fns";
 import { object, parse, string } from "valibot";
@@ -15,8 +15,9 @@ const formSchema = object({
 export interface LeftoversTransferModalProps {
   month: string;
   leftovers: Array<{ categoryId: string; name: string; balance: number }>;
-  funds: Array<{ id: string; name: string; balance: number }>;
-  /** Destinations of the month's existing leftovers transfers, newest first */
+  /** Categories that can receive the leftovers; balance is null for regular categories */
+  destinations: Array<{ id: string; name: string; balance: number | null }>;
+  /** Destination of the month's leftovers transfer, if there is one */
   existingDestinationIds: string[];
   onClose: () => void;
   onSave: () => void;
@@ -25,7 +26,7 @@ export interface LeftoversTransferModalProps {
 export function LeftoversTransferModal({
   month,
   leftovers,
-  funds,
+  destinations,
   existingDestinationIds,
   onClose,
   onSave,
@@ -34,10 +35,9 @@ export function LeftoversTransferModal({
 
   const total = leftovers.reduce((sum, { balance }) => sum + balance, 0);
 
-  const sortedFunds = useSortedCategories(funds);
-  const destinationOptions = sortedFunds.map((category) => ({
-    value: category.id,
-    label: `${category.name} (${formatCurrency(category.balance)})`,
+  const destinationOptions = useSortedCategories(destinations).map(({ id, name, balance }) => ({
+    value: id,
+    label: balance === null ? name : `${name} (${formatCurrency(balance)})`,
   }));
 
   const form = useForm({
@@ -48,6 +48,9 @@ export function LeftoversTransferModal({
   });
 
   const updating = existingDestinationIds.includes(form.values.destinationCategoryId ?? "");
+  const replacedNames = updating
+    ? []
+    : destinations.filter(({ id }) => existingDestinationIds.includes(id)).map(({ name }) => name);
 
   const handleSubmit = form.onSubmit(async ({ destinationCategoryId }) => {
     await transferLeftovers({ data: { month, destinationCategoryId } });
@@ -84,6 +87,9 @@ export function LeftoversTransferModal({
             required
             searchable
           />
+          {replacedNames.length > 0 && (
+            <Alert color="yellow">Replaces the transfer to {replacedNames.join(", ")}</Alert>
+          )}
           <ModalFooter>
             <Text size="sm" c="dimmed">
               Transfer Date: {fullDateFormatter.format(endOfMonth(parseISO(month)))}

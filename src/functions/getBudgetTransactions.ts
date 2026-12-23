@@ -1,7 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth, startOfMonth } from "date-fns";
 import { object } from "valibot";
-import { toISODateString } from "~/lib/iso";
+import {
+  type ActivityRow,
+  moveRow,
+  moveRowInclude,
+  newestFirst,
+  transactionRow,
+  transactionRowInclude,
+} from "~/lib/activityRows";
+import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
 import { monthDate, validate } from "~/lib/schemas";
 
@@ -11,35 +19,29 @@ const inputSchema = object({
 
 export const getBudgetTransactions = createServerFn()
   .validator(validate(inputSchema))
-  .handler(async ({ data: { month } }) => {
-    const startDate = toISODateString(startOfMonth(month));
-    const endDate = toISODateString(endOfMonth(month));
-
-    const transactions = await getPrisma().transaction.findMany({
-      where: {
-        date: { gte: startDate, lte: endDate },
-        type: { not: "BALANCE_ADJUSTMENT" },
-      },
-      include: {
-        transactionCategories: {
-          include: { category: true },
-        },
-        transfer: {
-          include: {
-            sourceCategory: true,
-            destinationCategory: true,
+  .handler(async ({ data: { month } }): Promise<ActivityRow[]> => {
+    const prisma = getPrisma();
+    const monthString = toISOMonthString(month);
+    const [transactions, moves] = await Promise.all([
+      prisma.transaction.findMany({
+        where: {
+          date: {
+            gte: toISODateString(startOfMonth(month)),
+            lte: toISODateString(endOfMonth(month)),
           },
         },
-      },
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    });
+        include: transactionRowInclude,
+      }),
+      prisma.move.findMany({
+        where: { lines: { some: { month: monthString } } },
+        include: moveRowInclude,
+      }),
+    ]);
 
-    return transactions.map((transaction) => ({
-      ...transaction,
-      transactionCategories: transaction.transactionCategories.map(({ amount, category }) => ({
-        id: category.id,
-        amount,
-        name: category.name,
-      })),
-    }));
+    return [
+      ...transactions.map((transaction) => transactionRow(transaction)),
+      ...moves.map((move) =>
+        moveRow(move, { listedLines: move.lines.filter((line) => line.month === monthString) }),
+      ),
+    ].toSorted(newestFirst);
   });

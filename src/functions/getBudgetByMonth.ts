@@ -3,10 +3,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { isAfter, isBefore, parseISO, startOfMonth } from "date-fns";
 import invariant from "tiny-invariant";
 import { object } from "valibot";
-import { activeCategories } from "~/lib/activeCategories";
 import { calculateBalances } from "~/lib/calculateBalance";
+import { find, pluck } from "~/lib/collections";
 import { toISOMonthString } from "~/lib/iso";
-import { leftoversTransferWhere } from "~/lib/leftoversTransferWhere";
+import { getLeftoversDestinations } from "~/lib/leftoversDestination";
 import { getPrisma } from "~/lib/prisma";
 import { monthDate, validate } from "~/lib/schemas";
 import { getFirstMonth } from "./getFirstMonth";
@@ -104,35 +104,37 @@ export const getBudgetByMonth = createServerFn()
       0,
     );
 
-    const [budgetCategories, leftoversTransfers] = await Promise.all([
+    const monthString = toISOMonthString(month);
+    const [budgetCategories, leftoversMoveLines, destinations] = await Promise.all([
       calculateBalances(budget.budgetCategories, month),
-      getPrisma().transaction.findMany({
-        where: leftoversTransferWhere(month, {
-          destinationCategory: {
-            OR: [{ deletedMonth: null }, { deletedMonth: { gt: toISOMonthString(month) } }],
+      getPrisma().moveLine.findMany({
+        where: {
+          destination: true,
+          move: { leftoversMonth: monthString },
+          category: {
+            OR: [{ deletedMonth: null }, { deletedMonth: { gt: monthString } }],
           },
-        }),
-        orderBy: { createdAt: "desc" },
-        select: { transfer: { select: { destinationCategoryId: true } } },
+        },
+        select: { categoryId: true },
       }),
+      getLeftoversDestinations(month),
     ]);
+    const leftoversDestinations = destinations.map(({ id, name, accumulating }) => ({
+      id,
+      name,
+      /** Null for regular categories, since leftovers reach them next month */
+      balance: accumulating ? (find(budgetCategories, "categoryId", id)?.balance ?? null) : null,
+    }));
     const leftoverRemaining = budgetCategories
       .filter((budgetCategory) => !budgetCategory.category.accumulating)
       .reduce((sum, budgetCategory) => sum + budgetCategory.balance, 0);
     return {
       budget,
-      month: toISOMonthString(month),
+      month: monthString,
       totalBudgetedAmount,
       leftoverRemaining,
-      leftoversDestinationIds: leftoversTransfers.flatMap(({ transfer }) =>
-        transfer ? [transfer.destinationCategoryId] : [],
-      ),
-      funds: activeCategories(
-        budgetCategories
-          .filter(({ category }) => category.accumulating)
-          .map(({ category, balance }) => ({ ...category, balance })),
-        toISOMonthString(month),
-      ),
+      leftoversDestinationIds: pluck(leftoversMoveLines, "categoryId"),
+      leftoversDestinations,
       budgetCategories: budgetCategories.map((budgetCategory) => ({
         ...budgetCategory,
         name: budgetCategory.category.name,

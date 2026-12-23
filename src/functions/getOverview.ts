@@ -1,8 +1,9 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
-import { getDaysInMonth, parseISO } from "date-fns";
+import { getDaysInMonth, parseISO, subMonths } from "date-fns";
 import type { BudgetInclude } from "~/prisma/models";
-import { calculateBalances } from "~/lib/calculateBalance";
-import { toISODateString, toISOMonthString } from "~/lib/iso";
+import { calculateBalances, sumActivity } from "~/lib/calculateBalance";
+import { pluck } from "~/lib/collections";
+import { toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
 
 /**
@@ -71,8 +72,7 @@ export const getOverview = createServerFn().handler(async () => {
   const monthProgressionPercentage = dayOfMonth / totalDaysInMonth;
 
   // Virtual leftover category capturing all non-accumulating categories from previous months
-  const currentMonthStart = toISODateString(parseISO(budget.month));
-  const [leftoverBudgeted, leftoverTransactions] = await Promise.all([
+  const [leftoverBudgeted, regularCategories] = await Promise.all([
     prisma.budgetCategory.aggregate({
       _sum: { budgetedAmount: true },
       where: {
@@ -80,16 +80,15 @@ export const getOverview = createServerFn().handler(async () => {
         budget: { month: { lt: budget.month } },
       },
     }),
-    prisma.transactionCategory.aggregate({
-      _sum: { amount: true },
-      where: {
-        category: { accumulating: false },
-        transaction: { date: { lt: currentMonthStart } },
-      },
-    }),
+    prisma.category.findMany({ where: { accumulating: false }, select: { id: true } }),
   ]);
-  const leftoverBalance =
-    (leftoverBudgeted._sum.budgetedAmount ?? 0) + (leftoverTransactions._sum.amount ?? 0);
+  const leftoverActivity = await sumActivity(pluck(regularCategories, "id"), {
+    to: toISOMonthString(subMonths(parseISO(budget.month), 1)),
+  });
+  const leftoverBalance = [...leftoverActivity.values()].reduce(
+    (sum, amount) => sum + amount,
+    leftoverBudgeted._sum.budgetedAmount ?? 0,
+  );
 
   return {
     month: budget.month,

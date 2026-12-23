@@ -262,7 +262,12 @@ export function TransactionModal({
       {editingTransaction && deletion.confirming && (
         <DynamicDeleteTransactionModal
           onClose={deletion.cancel}
-          transaction={editingTransaction}
+          item={{
+            kind: "transaction",
+            id: editingTransaction.id,
+            label: editingTransaction.vendor,
+            date: editingTransaction.date,
+          }}
           onDelete={deletion.handleDelete}
         />
       )}

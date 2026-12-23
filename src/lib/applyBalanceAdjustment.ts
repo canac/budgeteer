@@ -1,7 +1,7 @@
-import { startOfMonth } from "date-fns";
-import { toISODateString } from "~/lib/iso";
+import { toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
 
+/** Adds `amount` to the category's one adjustment for the month, removing it once it nets to zero */
 export async function applyBalanceAdjustment({
   categoryId,
   month,
@@ -11,54 +11,19 @@ export async function applyBalanceAdjustment({
   month: Date;
   amount: number;
 }): Promise<void> {
-  const prisma = getPrisma();
   if (amount === 0) {
     return;
   }
 
-  const adjustmentDate = toISODateString(startOfMonth(month));
-  const existingAdjustment = await prisma.transaction.findFirst({
-    where: {
-      type: "BALANCE_ADJUSTMENT",
-      date: adjustmentDate,
-      transactionCategories: { some: { categoryId } },
-    },
-  });
-
-  if (existingAdjustment) {
-    const newTotal = existingAdjustment.amount + amount;
-    if (newTotal === 0) {
-      await prisma.transaction.delete({
-        where: { id: existingAdjustment.id },
-      });
-    } else {
-      await prisma.transaction.update({
-        where: { id: existingAdjustment.id },
-        data: {
-          amount: newTotal,
-          transactionCategories: {
-            updateMany: {
-              where: {},
-              data: { amount: newTotal },
-            },
-          },
-        },
-      });
-    }
-  } else {
-    await prisma.transaction.create({
-      data: {
-        type: "BALANCE_ADJUSTMENT",
-        amount,
-        date: adjustmentDate,
-        vendor: "Balance Adjustment",
-        transactionCategories: {
-          create: {
-            amount,
-            categoryId,
-          },
-        },
-      },
+  const key = { categoryId, month: toISOMonthString(month) };
+  await getPrisma().$transaction(async (tx) => {
+    const adjustment = await tx.balanceAdjustment.upsert({
+      where: { categoryId_month: key },
+      create: { ...key, amount },
+      update: { amount: { increment: amount } },
     });
-  }
+    if (adjustment.amount === 0) {
+      await tx.balanceAdjustment.delete({ where: { id: adjustment.id } });
+    }
+  });
 }

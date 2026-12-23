@@ -3,6 +3,7 @@ import {
   createBudget,
   createBudgetCategory,
   createCategory,
+  createMove,
   createTransaction,
   createVendorRule,
 } from "test/mocks.ts";
@@ -50,6 +51,72 @@ describe("getCategoryHistory", () => {
     expect(result.totalBudgeted).toBe(5000);
     expect(result.monthlyBreakdown).toHaveLength(1);
     expect(result.currentBalance).toBe(2000);
+  });
+
+  it.each([
+    { includeTransfers: false, spent: 1000 },
+    { includeTransfers: true, spent: 500 },
+  ])("counts leftovers when includeTransfers is $includeTransfers", async (options) => {
+    await Promise.all([
+      createTransaction({
+        date: "2025-01-10",
+        transactionCategories: { create: { amount: -1000, categoryId } },
+      }),
+      createCategory().then((source) =>
+        createMove({
+          leftoversMonth: "2024-12",
+          lines: {
+            create: [
+              { categoryId: source.id, month: "2024-12", amount: -500 },
+              { categoryId, month: "2025-01", amount: 500, destination: true },
+            ],
+          },
+        }),
+      ),
+    ]);
+
+    const result = await getCategoryHistory({
+      data: {
+        categoryId,
+        startMonth: "2025-01",
+        endMonth: "2025-01",
+        includeTransfers: options.includeTransfers,
+      },
+    });
+
+    expect(result.totalSpent).toBe(options.spent);
+  });
+
+  it("lists leftovers once when they leave and re-enter the category", async () => {
+    const [budget, other] = await Promise.all([
+      createBudget({ month: "2025-02" }),
+      createCategory(),
+    ]);
+    await prisma.budgetCategory.create({
+      data: { budgetedAmount: 0, categoryId, budgetId: budget.id },
+    });
+    const { id } = await createMove({
+      leftoversMonth: "2025-01",
+      lines: {
+        create: [
+          { categoryId, month: "2025-01", amount: -300 },
+          { categoryId: other.id, month: "2025-01", amount: -200 },
+          { categoryId, month: "2025-02", amount: 500, destination: true },
+        ],
+      },
+    });
+
+    const result = await getCategoryHistory({
+      data: { categoryId, startMonth: "2025-01", endMonth: "2025-02", includeTransfers: true },
+    });
+
+    expect(result.transactions).toMatchObject([
+      { kind: "move", id, date: "2025-01-31", amount: 200 },
+    ]);
+    expect(result.monthlyBreakdown).toMatchObject([
+      { month: "2025-01", spent: 300 },
+      { month: "2025-02", spent: -500 },
+    ]);
   });
 
   it("reports the category as deletable when nothing blocks deletion", async () => {

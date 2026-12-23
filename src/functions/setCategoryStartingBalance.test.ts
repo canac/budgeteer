@@ -1,5 +1,9 @@
-import { pluck } from "src/lib/collections.ts";
-import { createBudget, createCategory, createTransaction } from "test/mocks.ts";
+import {
+  createBalanceAdjustment,
+  createBudget,
+  createCategory,
+  createTransaction,
+} from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Budget, Category } from "~/prisma/client.ts";
 import { getPrisma } from "../../test/helpers.ts";
@@ -41,54 +45,40 @@ describe("setCategoryStartingBalance", () => {
   it("creates a new balance adjustment when none exists", async () => {
     await setCategoryStartingBalance({ data: { categoryId, month, targetBalance: 400 } });
 
-    const adjustment = await prisma.transaction.findFirst({
-      where: { type: "BALANCE_ADJUSTMENT" },
-    });
-    expect(adjustment).toMatchObject({ amount: 300, date: "2025-02-01" });
+    const adjustments = await prisma.balanceAdjustment.findMany();
+    expect(adjustments).toMatchObject([{ categoryId, month: "2025-02", amount: 300 }]);
   });
 
   it("updates existing balance adjustment", async () => {
-    const existing = await prisma.transaction.create({
-      data: {
-        type: "BALANCE_ADJUSTMENT",
-        amount: 300,
-        date: "2025-02-01",
-        vendor: "Balance Adjustment",
-        transactionCategories: { create: { amount: 300, categoryId } },
-      },
+    const existing = await createBalanceAdjustment({
+      category: { connect: { id: categoryId } },
+      month: "2025-02",
+      amount: 300,
     });
 
     await setCategoryStartingBalance({ data: { categoryId, month, targetBalance: 400 } });
 
-    const updated = await prisma.transaction.findUniqueOrThrow({
-      where: { id: existing.id },
-      include: { transactionCategories: true },
-    });
-    expect(updated.amount).toBe(600);
-    expect(pluck(updated.transactionCategories, "amount")).toEqual([600]);
+    const adjustments = await prisma.balanceAdjustment.findMany();
+    expect(adjustments).toMatchObject([{ id: existing.id, amount: 600 }]);
   });
 
   it("deletes existing adjustment when new total is zero", async () => {
-    const existing = await prisma.transaction.create({
-      data: {
-        type: "BALANCE_ADJUSTMENT",
-        amount: 300,
-        date: "2025-02-01",
-        vendor: "Balance Adjustment",
-        transactionCategories: { create: { amount: 300, categoryId } },
-      },
+    const existing = await createBalanceAdjustment({
+      category: { connect: { id: categoryId } },
+      month: "2025-02",
+      amount: 300,
     });
 
     await setCategoryStartingBalance({ data: { categoryId, month, targetBalance: -200 } });
 
-    const deleted = await prisma.transaction.findUnique({ where: { id: existing.id } });
+    const deleted = await prisma.balanceAdjustment.findUnique({ where: { id: existing.id } });
     expect(deleted).toBeNull();
   });
 
   it("does nothing when target already matches current balance", async () => {
     await setCategoryStartingBalance({ data: { categoryId, month, targetBalance: 100 } });
 
-    const count = await prisma.transaction.count({ where: { type: "BALANCE_ADJUSTMENT" } });
+    const count = await prisma.balanceAdjustment.count();
     expect(count).toBe(0);
   });
 

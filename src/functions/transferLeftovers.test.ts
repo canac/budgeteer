@@ -8,7 +8,7 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Budget, Category } from "~/prisma/client.ts";
 import { calculateCategoryBalance } from "~/lib/calculateBalance.ts";
-import { pluck } from "~/lib/collections.ts";
+import { find, pluck } from "~/lib/collections.ts";
 import { getPrisma } from "../../test/helpers.ts";
 import { transferLeftovers } from "./transferLeftovers.ts";
 
@@ -23,16 +23,32 @@ describe("transferLeftovers", () => {
       createBudget({ month }),
       createCategory({ accumulating: true, createdMonth: month }),
     ]);
+    await addToBudget(fund);
   });
+
+  const addToBudget = (category: Category, budgetedAmount = 0, { id } = budget) =>
+    createBudgetCategory({
+      budgetedAmount,
+      category: { connect: { id: category.id } },
+      budget: { connect: { id } },
+    });
+  const createFund = async () => {
+    const category = await createCategory({ accumulating: true, createdMonth: month });
+    await addToBudget(category);
+    return category;
+  };
+  const spend = (category: Category, amount: number) =>
+    createTransaction({
+      date: "2025-03-20",
+      transactionCategories: { create: { amount: -amount, categoryId: category.id } },
+    });
+  const setAccumulating = ({ id }: Category, accumulating: boolean) =>
+    prisma.category.update({ where: { id }, data: { accumulating } });
 
   const createLeftover = async (budgetedAmount: number, spent: number) => {
     const category = await createCategory({ accumulating: false, createdMonth: month });
     await Promise.all([
-      createBudgetCategory({
-        budgetedAmount,
-        category: { connect: { id: category.id } },
-        budget: { connect: { id: budget.id } },
-      }),
+      addToBudget(category, budgetedAmount),
       createTransaction({
         date: "2025-03-10",
         transactionCategories: { create: { amount: -spent, categoryId: category.id } },
@@ -41,8 +57,16 @@ describe("transferLeftovers", () => {
     return category;
   };
 
-  const balance = (category: Category) =>
-    calculateCategoryBalance({ month: parseISO(month), category });
+  const nextMonth = "2025-04";
+  const balance = (category: Category, balanceMonth = month) =>
+    calculateCategoryBalance({ month: parseISO(balanceMonth), category });
+  const getMove = (id: string) =>
+    prisma.move.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+  const sourceIds = (lines: Array<{ categoryId: string; destination: boolean }>) =>
+    pluck(
+      lines.filter((line) => !line.destination),
+      "categoryId",
+    ).toSorted();
 
   it("moves a positive total from leftovers into the destination", async () => {
     const [under, over] = await Promise.all([
@@ -57,15 +81,13 @@ describe("transferLeftovers", () => {
     expect(await balance(under)).toBe(0);
     expect(await balance(over)).toBe(0);
     expect(await balance(fund)).toBe(2000);
-    const transaction = await prisma.transaction.findUniqueOrThrow({
-      where: { id },
-      include: { transfer: true },
-    });
-    expect(transaction).toMatchObject({ type: "TRANSFER", amount: 0, date: "2025-03-31" });
-    expect(transaction.transfer).toMatchObject({
+    const move = await getMove(id);
+    expect(move).toMatchObject({ leftoversMonth: month });
+    expect(sourceIds(move.lines)).toEqual([under.id, over.id].toSorted());
+    expect(find(move.lines, "destination", true)).toMatchObject({
+      categoryId: fund.id,
+      month,
       amount: 2000,
-      sourceCategoryId: null,
-      destinationCategoryId: fund.id,
     });
   });
 
@@ -75,8 +97,7 @@ describe("transferLeftovers", () => {
       createLeftover(2000, 2000),
     ]);
     const { id } = await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
-    const initial = await prisma.transactionCategory.findMany({ where: { transactionId: id } });
-    expect(pluck(initial, "categoryId").toSorted()).toEqual([first.id, fund.id].toSorted());
+    expect(sourceIds((await getMove(id)).lines)).toEqual([first.id]);
     await Promise.all([
       createTransaction({
         date: "2025-03-20",
@@ -91,20 +112,16 @@ describe("transferLeftovers", () => {
     const updated = await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
 
     expect(updated.id).toBe(id);
-    expect(await prisma.transaction.count({ where: { type: "TRANSFER" } })).toBe(1);
+    expect(await prisma.move.count()).toBe(1);
     expect(await balance(first)).toBe(0);
     expect(await balance(second)).toBe(0);
     expect(await balance(fund)).toBe(2000);
-    const transfer = await prisma.transfer.findUniqueOrThrow({ where: { transactionId: id } });
-    expect(transfer).toMatchObject({ amount: 2000, destinationCategoryId: fund.id });
-    const categories = await prisma.transactionCategory.findMany({ where: { transactionId: id } });
-    expect(categories).toHaveLength(3);
+    const { lines } = await getMove(id);
+    expect(sourceIds(lines)).toEqual([first.id, second.id].toSorted());
+    expect(find(lines, "destination", true)).toMatchObject({ categoryId: fund.id, amount: 2000 });
   });
-  it("creates a separate transfer into a different destination", async () => {
-    const [leftover, otherFund] = await Promise.all([
-      createLeftover(5000, 1000),
-      createCategory({ accumulating: true, createdMonth: month }),
-    ]);
+  it("replaces the month's transfer into a different destination", async () => {
+    const [leftover, otherFund] = await Promise.all([createLeftover(5000, 1000), createFund()]);
     const { id } = await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
     await createTransaction({
       date: "2025-03-20",
@@ -116,24 +133,186 @@ describe("transferLeftovers", () => {
     });
 
     expect(created.id).not.toBe(id);
-    expect(await prisma.transaction.count({ where: { type: "TRANSFER" } })).toBe(2);
+    expect(await prisma.move.count()).toBe(1);
     expect(await balance(leftover)).toBe(0);
-    expect(await balance(fund)).toBe(4000);
-    expect(await balance(otherFund)).toBe(-1500);
+    expect(await balance(fund)).toBe(0);
+    expect(await balance(otherFund)).toBe(2500);
   });
 
-  it("rejects a leftover destination", async () => {
+  it("keeps one move when two requests race", async () => {
+    const [leftover, otherFund] = await Promise.all([createLeftover(5000, 1000), createFund()]);
+
+    await Promise.allSettled(
+      [fund, otherFund].map(({ id }) =>
+        transferLeftovers({ data: { month, destinationCategoryId: id } }),
+      ),
+    );
+
+    expect(await prisma.move.count()).toBe(1);
+    expect(await balance(leftover)).toBe(0);
+  });
+
+  it("rejects a regular destination that is inactive next month", async () => {
     const [, destination] = await Promise.all([
       createLeftover(5000, 1000),
-      createLeftover(1000, 0),
+      createCategory({ accumulating: false, createdMonth: month, deletedMonth: "2025-04" }),
     ]);
 
     await expect(() =>
       transferLeftovers({ data: { month, destinationCategoryId: destination.id } }),
-    ).rejects.toThrow("Destination must be an accumulating category");
+    ).rejects.toThrow("Destination must exist next month");
   });
 
-  it("leaves the destination out when leftovers cancel out", async () => {
+  describe("into a regular category", () => {
+    let destination: Category;
+    beforeEach(async () => {
+      const [category, nextBudget] = await Promise.all([
+        createCategory({ accumulating: false, createdMonth: month }),
+        createBudget({ month: nextMonth }),
+      ]);
+      destination = category;
+      await addToBudget(destination, 0, nextBudget);
+    });
+
+    it("rejects a destination that is missing from next month's budget", async () => {
+      const leftover = await createLeftover(5000, 1000);
+
+      await expect(() =>
+        transferLeftovers({ data: { month, destinationCategoryId: leftover.id } }),
+      ).rejects.toThrow("Destination must exist next month");
+    });
+
+    it("accepts this month's categories when next month has no budget yet", async () => {
+      await prisma.budget.delete({ where: { month: nextMonth } });
+      const leftover = await createLeftover(5000, 1000);
+
+      await transferLeftovers({ data: { month, destinationCategoryId: leftover.id } });
+
+      expect(await balance(leftover, nextMonth)).toBe(4000);
+    });
+
+    it("moves leftovers into the destination next month", async () => {
+      const [under, over] = await Promise.all([
+        createLeftover(5000, 2000),
+        createLeftover(3000, 4000),
+      ]);
+
+      const { id } = await transferLeftovers({
+        data: { month, destinationCategoryId: destination.id },
+      });
+
+      expect(await balance(under)).toBe(0);
+      expect(await balance(over)).toBe(0);
+      expect(await balance(destination, nextMonth)).toBe(2000);
+      const move = await getMove(id);
+      expect(move).toMatchObject({ leftoversMonth: month });
+      expect(sourceIds(move.lines)).toEqual([under.id, over.id].toSorted());
+      expect(find(move.lines, "destination", true)).toMatchObject({
+        categoryId: destination.id,
+        month: nextMonth,
+        amount: 2000,
+      });
+    });
+
+    it("updates both halves when run again", async () => {
+      const leftover = await createLeftover(5000, 1000);
+      const { id } = await transferLeftovers({
+        data: { month, destinationCategoryId: destination.id },
+      });
+      await createTransaction({
+        date: "2025-03-20",
+        transactionCategories: { create: { amount: -1500, categoryId: leftover.id } },
+      });
+
+      const updated = await transferLeftovers({
+        data: { month, destinationCategoryId: destination.id },
+      });
+
+      expect(updated.id).toBe(id);
+      expect(await prisma.move.count()).toBe(1);
+      expect(await balance(leftover)).toBe(0);
+      expect(await balance(destination, nextMonth)).toBe(2500);
+    });
+
+    it("moves leftovers into a destination that is also a source", async () => {
+      const [leftover] = await Promise.all([
+        createLeftover(5000, 1000),
+        addToBudget(destination, 2000),
+      ]);
+
+      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+
+      expect(await balance(leftover)).toBe(0);
+      expect(await balance(destination)).toBe(0);
+      expect(await balance(destination, nextMonth)).toBe(6000);
+    });
+
+    it("updates a destination that is also a source", async () => {
+      const [, leftover] = await Promise.all([
+        addToBudget(destination, 2000),
+        createLeftover(5000, 1000),
+      ]);
+      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+      await createTransaction({
+        date: "2025-03-20",
+        transactionCategories: { create: { amount: -500, categoryId: destination.id } },
+      });
+
+      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+
+      expect(await balance(leftover)).toBe(0);
+      expect(await balance(destination)).toBe(0);
+      expect(await balance(destination, nextMonth)).toBe(5500);
+    });
+
+    it("swaps between a fund and a regular category", async () => {
+      const leftover = await createLeftover(5000, 1000);
+
+      await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+
+      expect(await prisma.move.count()).toBe(1);
+      expect(await balance(fund)).toBe(0);
+      expect(await balance(leftover)).toBe(0);
+      expect(await balance(destination, nextMonth)).toBe(4000);
+
+      await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+
+      expect(await prisma.move.count()).toBe(1);
+      expect(await balance(fund)).toBe(4000);
+      expect(await balance(leftover)).toBe(0);
+      expect(await balance(destination, nextMonth)).toBe(0);
+    });
+
+    it("keeps last month's leftovers when moving leftovers again", async () => {
+      const leftover = await createLeftover(5000, 1000);
+      const { id } = await transferLeftovers({
+        data: { month, destinationCategoryId: destination.id },
+      });
+
+      await transferLeftovers({
+        data: { month: nextMonth, destinationCategoryId: destination.id },
+      });
+
+      expect(await prisma.move.count({ where: { id } })).toBe(1);
+      expect(await balance(leftover)).toBe(0);
+      expect(await balance(destination, nextMonth)).toBe(0);
+      expect(await balance(destination, "2025-05")).toBe(4000);
+    });
+
+    it("sends nothing next month when leftovers cancel out", async () => {
+      await Promise.all([createLeftover(3000, 2000), createLeftover(1000, 2000)]);
+
+      const { id } = await transferLeftovers({
+        data: { month, destinationCategoryId: destination.id },
+      });
+
+      const { lines } = await getMove(id);
+      expect(find(lines, "destination", true)).toMatchObject({ month: nextMonth, amount: 0 });
+    });
+  });
+
+  it("sends nothing to the fund when leftovers cancel out", async () => {
     const [under, over] = await Promise.all([
       createLeftover(3000, 2000),
       createLeftover(1000, 2000),
@@ -143,8 +322,9 @@ describe("transferLeftovers", () => {
 
     expect(await balance(under)).toBe(0);
     expect(await balance(over)).toBe(0);
-    const categories = await prisma.transactionCategory.findMany({ where: { transactionId: id } });
-    expect(pluck(categories, "categoryId").toSorted()).toEqual([under.id, over.id].toSorted());
+    const { lines } = await getMove(id);
+    expect(sourceIds(lines)).toEqual([under.id, over.id].toSorted());
+    expect(find(lines, "destination", true)).toMatchObject({ categoryId: fund.id, amount: 0 });
   });
 
   it.each([
@@ -159,6 +339,49 @@ describe("transferLeftovers", () => {
     await expect(() =>
       transferLeftovers({ data: { month, destinationCategoryId: destination.id } }),
     ).rejects.toThrow("Destination must exist during the month");
+  });
+
+  it("deletes the existing transfer when later spending uses up the leftovers", async () => {
+    const leftover = await createLeftover(5000, 1000);
+    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    await spend(leftover, 4000);
+
+    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+
+    expect(await prisma.move.count()).toBe(0);
+    expect(await balance(leftover)).toBe(0);
+    expect(await balance(fund)).toBe(0);
+  });
+
+  it("updates a transfer into a source that became a fund", async () => {
+    const [source, other] = await Promise.all([
+      createLeftover(5000, 1000),
+      createLeftover(3000, 1000),
+    ]);
+    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    const newFund = await setAccumulating(source, true);
+
+    await transferLeftovers({ data: { month, destinationCategoryId: source.id } });
+
+    expect(await balance(newFund)).toBe(6000);
+    expect(await balance(other)).toBe(0);
+    expect(await balance(fund)).toBe(0);
+  });
+
+  it("empties a destination that became a regular category", async () => {
+    const [leftover, otherFund] = await Promise.all([createLeftover(5000, 1000), createFund()]);
+    await prisma.budgetCategory.updateMany({
+      where: { categoryId: fund.id },
+      data: { budgetedAmount: 500 },
+    });
+    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    const regular = await setAccumulating(fund, false);
+
+    await transferLeftovers({ data: { month, destinationCategoryId: otherFund.id } });
+
+    expect(await balance(leftover)).toBe(0);
+    expect(await balance(regular)).toBe(0);
+    expect(await balance(otherFund)).toBe(4500);
   });
 
   it("rejects when there is nothing to transfer", async () => {

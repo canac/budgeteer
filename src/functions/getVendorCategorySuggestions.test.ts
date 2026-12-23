@@ -21,17 +21,11 @@ describe("getVendorCategorySuggestions", () => {
     travelId = travel.id;
   });
 
-  const spend = (
-    vendor: string,
-    date: string,
-    categoryIds: string[],
-    type?: "TRANSFER" | "BALANCE_ADJUSTMENT",
-  ) =>
+  const spend = (vendor: string, date: string, categoryIds: string[]) =>
     createTransaction({
       vendor,
       date,
       amount: -1000 * categoryIds.length,
-      ...(type && { type }),
       transactionCategories: {
         create: categoryIds.map((categoryId) => ({
           amount: -1000,
@@ -96,13 +90,6 @@ describe("getVendorCategorySuggestions", () => {
 
   it("ignores other vendors", async () => {
     await spend("Shell", "2026-09-01", [gasId]);
-
-    expect(await getVendorCategorySuggestions({ data: { vendor: "Costco" } })).toEqual([]);
-  });
-
-  it("ignores transfers and balance adjustments", async () => {
-    await spend("Costco", "2026-09-01", [gasId], "BALANCE_ADJUSTMENT");
-    await spend("Costco", "2026-08-01", [groceriesId], "TRANSFER");
 
     expect(await getVendorCategorySuggestions({ data: { vendor: "Costco" } })).toEqual([]);
   });

@@ -22,7 +22,6 @@ export const getVendors = createServerFn()
           months === undefined
             ? undefined
             : { gte: toISODateString(subMonths(new Date(), months)) },
-        type: "TRANSACTION",
       },
       select: {
         vendor: true,

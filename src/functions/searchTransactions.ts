@@ -1,10 +1,22 @@
+import { mapNotNullish } from "@std/collections";
 import { createServerFn } from "@tanstack/react-start";
-import { check, enum as enumType, object, optional, picklist, pipe, string } from "valibot";
+import { check, object, optional, picklist, pipe, string } from "valibot";
+import type { MoveWhereInput, TransactionWhereInput } from "~/prisma/models";
+import {
+  type ActivityRow,
+  adjustmentRow,
+  moveDate,
+  moveRow,
+  moveRowInclude,
+  newestFirst,
+  transactionRow,
+  transactionRowInclude,
+} from "~/lib/activityRows";
+import { activityTypes } from "~/lib/activityTypes";
 import { pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
 import { page, pageSize, validate } from "~/lib/schemas";
 import { sortByAmount, transactionSorts } from "~/lib/transactionSort";
-import { TransactionType } from "~/prisma/enums.ts";
 
 const inputSchema = pipe(
   object({
@@ -12,7 +24,7 @@ const inputSchema = pipe(
     toDate: optional(string()),
     categoryId: optional(string()),
     vendor: optional(string()),
-    type: optional(enumType(TransactionType)),
+    type: optional(picklist(activityTypes)),
     accountId: optional(string()),
     page: page(),
     pageSize: pageSize(),
@@ -32,68 +44,107 @@ export const searchTransactions = createServerFn()
       data: { fromDate, toDate, categoryId, vendor, accountId, type, page, pageSize, sort },
     }) => {
       const prisma = getPrisma();
-      const where = {
-        type: type ?? { not: "BALANCE_ADJUSTMENT" as const },
-        ...((!!fromDate || !!toDate) && { date: { gte: fromDate, lte: toDate } }),
+      const pageOf = <T>(items: T[], getAmount: (item: T) => number) =>
+        (sort === "amount" ? sortByAmount(items, getAmount) : items).slice(
+          (page - 1) * pageSize,
+          page * pageSize,
+        );
+
+      // Moves and adjustments store months, so the database narrows by month and this checks the day
+      const months = { gte: fromDate?.slice(0, 7), lte: toDate?.slice(0, 7) };
+      const inRange = ({ date }: { date: string }) =>
+        (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
+
+      if (type === "ADJUSTMENT") {
+        // Adjustments have no vendor or bank account
+        const adjustments =
+          vendor || accountId
+            ? []
+            : await prisma.balanceAdjustment.findMany({
+                where: { categoryId, month: months },
+                include: { category: true },
+              });
+        const rows: ActivityRow[] = adjustments
+          .map((adjustment) => adjustmentRow(adjustment))
+          .filter((row) => inRange(row))
+          .toSorted(newestFirst);
+        return { transactions: pageOf(rows, (row) => row.amount), total: rows.length };
+      }
+
+      const transactionWhere = {
+        date: { gte: fromDate, lte: toDate },
         ...(vendor && { vendor: { equals: vendor } }),
         ...(categoryId && { transactionCategories: { some: { categoryId } } }),
         ...(accountId && { externalTransaction: { accountId } }),
-      };
+      } satisfies TransactionWhereInput;
+      const moveWhere = {
+        ...(type === "TRANSFER" && { leftoversMonth: null }),
+        ...(type === "LEFTOVERS" && { leftoversMonth: { not: null } }),
+        AND: [{ lines: { some: { month: months } } }, { lines: { some: { categoryId } } }],
+      } satisfies MoveWhereInput;
+      const searchTransactions = !type || type === "TRANSACTION";
+      // Moves have no vendor or bank account
+      const searchMoves = type !== "TRANSACTION" && !vendor && !accountId;
 
-      const skip = (page - 1) * pageSize;
-      const dateOrder = [{ date: "desc" as const }, { createdAt: "desc" as const }];
-
-      // Prisma can't order by an absolute value, so rank every match's amount here and load one page
-      const amountPageIds =
-        sort === "amount"
-          ? pluck(
-              sortByAmount(
-                await prisma.transaction.findMany({
-                  where,
-                  select: { id: true, amount: true, transfer: { select: { amount: true } } },
-                  orderBy: dateOrder,
-                }),
-                (row) => row.transfer?.amount ?? row.amount,
-              ).slice(skip, skip + pageSize),
-              "id",
-            )
-          : null;
-
-      const [pageTransactions, total] = await Promise.all([
-        prisma.transaction.findMany({
-          where: amountPageIds ? { id: { in: amountPageIds } } : where,
-          include: {
-            transactionCategories: {
-              include: { category: true },
-            },
-            transfer: {
-              include: {
-                sourceCategory: true,
-                destinationCategory: true,
+      // Matches come from two tables, so rank every match's sort key here and load one page
+      const [transactionKeys, moveKeys] = await Promise.all([
+        searchTransactions
+          ? prisma.transaction.findMany({
+              where: transactionWhere,
+              select: { id: true, date: true, createdAt: true, amount: true },
+            })
+          : [],
+        searchMoves
+          ? prisma.move.findMany({
+              where: moveWhere,
+              select: {
+                id: true,
+                createdAt: true,
+                lines: { select: { destination: true, month: true, amount: true } },
               },
-            },
-          },
-          orderBy: dateOrder,
-          ...(!amountPageIds && { skip, take: pageSize }),
-        }),
-        prisma.transaction.count({ where }),
+            })
+          : [],
       ]);
-      const transactions = amountPageIds
-        ? pageTransactions.toSorted(
-            (first, second) => amountPageIds.indexOf(first.id) - amountPageIds.indexOf(second.id),
-          )
-        : pageTransactions;
+      const keys = [
+        ...transactionKeys.map((key) => ({ ...key, kind: "transaction" as const })),
+        ...mapNotNullish(moveKeys, ({ lines, ...key }) => {
+          const destination = lines.filter((line) => line.destination);
+          // Leftovers can be listed in two months, so either date can match
+          const date = [moveDate(lines), moveDate(lines, destination)].find((date) =>
+            inRange({ date }),
+          );
+          return date === undefined
+            ? null
+            : { ...key, date, amount: destination[0]?.amount ?? 0, kind: "move" as const };
+        }),
+      ].toSorted(newestFirst);
+      const pageKeys = pageOf(keys, (key) => key.amount);
+
+      const idsOf = (kind: "transaction" | "move") =>
+        pluck(
+          pageKeys.filter((key) => key.kind === kind),
+          "id",
+        );
+      const [transactions, moves] = await Promise.all([
+        prisma.transaction.findMany({
+          where: { id: { in: idsOf("transaction") } },
+          include: transactionRowInclude,
+        }),
+        prisma.move.findMany({ where: { id: { in: idsOf("move") } }, include: moveRowInclude }),
+      ]);
+      const rows = new Map<string, ActivityRow>([
+        ...transactions.map(
+          (transaction) => [`transaction:${transaction.id}`, transactionRow(transaction)] as const,
+        ),
+        ...moves.map((move) => [`move:${move.id}`, moveRow(move)] as const),
+      ]);
 
       return {
-        transactions: transactions.map((transaction) => ({
-          ...transaction,
-          transactionCategories: transaction.transactionCategories.map(({ amount, category }) => ({
-            id: category.id,
-            amount,
-            name: category.name,
-          })),
-        })),
-        total,
+        transactions: mapNotNullish(pageKeys, ({ kind, id, date }) => {
+          const row = rows.get(`${kind}:${id}`);
+          return row && { ...row, date };
+        }),
+        total: keys.length,
       };
     },
   );

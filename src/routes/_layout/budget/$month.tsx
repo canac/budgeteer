@@ -46,7 +46,7 @@ function BudgetLayout() {
     budgetMonths,
     leftoverRemaining,
     leftoversDestinationIds,
-    funds,
+    leftoversDestinations,
   } = Route.useLoaderData();
   const [leftoversTransferOpened, { open: openLeftoversTransfer, close: closeLeftoversTransfer }] =
     useDisclosure(false);
@@ -98,7 +98,7 @@ function BudgetLayout() {
           <DynamicLeftoversTransferModal
             month={budget.month}
             leftovers={leftovers}
-            funds={funds}
+            destinations={leftoversDestinations}
             existingDestinationIds={leftoversDestinationIds}
             onClose={closeLeftoversTransfer}
             onSave={() => router.invalidate()}

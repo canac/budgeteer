@@ -10,22 +10,13 @@ import {
   Title,
 } from "@mantine/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import {
-  enum as enumType,
-  object,
-  optional,
-  picklist,
-  pipe,
-  string,
-  toNumber,
-  unknown,
-} from "valibot";
+import { object, optional, picklist, pipe, string, toNumber, unknown } from "valibot";
 import { getCategories } from "~/functions/getCategories";
 import { getExternalAccounts } from "~/functions/getExternalAccounts";
 import { getVendors } from "~/functions/getVendors";
 import { searchTransactions } from "~/functions/searchTransactions";
+import { activityLabels, activityTypes } from "~/lib/activityTypes";
 import { transactionSorts } from "~/lib/transactionSort";
-import { TransactionType } from "~/prisma/enums.ts";
 import { ExternalAccountSelect } from "~/shared/ExternalAccountSelect/ExternalAccountSelect";
 import { PageContainer } from "~/shared/PageContainer/PageContainer";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
@@ -38,7 +29,7 @@ const searchSchema = object({
   to: optional(string()),
   category: optional(string()),
   vendor: optional(string()),
-  type: optional(enumType(TransactionType)),
+  type: optional(picklist(activityTypes)),
   account: optional(string()),
   page: optional(pipe(unknown(), toNumber())),
   sort: optional(picklist(transactionSorts)),
@@ -173,11 +164,10 @@ function SearchPage() {
                 placeholder="Any type"
                 clearable
                 value={filters.type ?? null}
-                data={[
-                  { value: TransactionType.TRANSACTION, label: "Transaction" },
-                  { value: TransactionType.TRANSFER, label: "Transfer" },
-                  { value: TransactionType.BALANCE_ADJUSTMENT, label: "Balance Adjustment" },
-                ]}
+                data={activityTypes.map((type) => ({
+                  value: type,
+                  label: activityLabels[type],
+                }))}
                 onChange={(value) => update({ type: value ?? undefined })}
               />
             </Grid.Col>

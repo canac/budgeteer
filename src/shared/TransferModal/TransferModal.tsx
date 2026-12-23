@@ -16,7 +16,7 @@ import { IconSwitch } from "@tabler/icons-react";
 import { useParams } from "@tanstack/react-router";
 import { endOfMonth, parseISO } from "date-fns";
 import { check, forward, object, parse, pipe, string } from "valibot";
-import type { DeleteTransactionModalProps } from "~/shared/DeleteTransactionModal/DeleteTransactionModal";
+import type { getMove } from "~/functions/getMove";
 import { createTransfer } from "~/functions/createTransfer";
 import { editTransfer } from "~/functions/editTransfer";
 import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
@@ -26,9 +26,10 @@ import { useServerFnData } from "~/hooks/useServerFnData";
 import { useSortedCategories } from "~/hooks/useSortedCategories";
 import { useToday } from "~/hooks/useToday";
 import { activeCategories } from "~/lib/activeCategories";
+import { activityLabels, type ActivityType } from "~/lib/activityTypes";
 import { dollarsToPennies, penniesToDollars } from "~/lib/currencyConversion";
 import { formatCurrency, fullDateFormatter } from "~/lib/formatters";
-import { toISODateString, toISOMonthString } from "~/lib/iso";
+import { toISOMonthString } from "~/lib/iso";
 import { preloadOnHover } from "~/lib/preloadOnHover";
 import { dollars } from "~/lib/schemas";
 import {
@@ -53,17 +54,14 @@ const formSchema = pipe(
   ),
 );
 
-export interface EditTransfer {
-  id: string;
-  amount: number;
+type Move = Awaited<ReturnType<typeof getMove>>;
+
+/** A move, or a balance adjustment to show read-only */
+export type EditTransfer = Move & {
+  type: Exclude<ActivityType, "TRANSACTION">;
+  /** The date of the row that was opened, since leftovers can be listed in two months */
   date: string;
-  description: string | null;
-  /** Null for leftovers transfers */
-  sourceCategoryId: string | null;
-  destinationCategoryId: string;
-  /** The transfer's transaction, which deleting removes */
-  transaction: DeleteTransactionModalProps["transaction"];
-}
+};
 
 export interface TransferModalProps {
   onClose: () => void;
@@ -95,6 +93,7 @@ export function TransferModal({
   const today = useToday();
 
   const isEditing = !!editingTransfer;
+  const isAdjustment = editingTransfer?.type === "ADJUSTMENT";
 
   const transferDate = editingTransfer
     ? parseISO(editingTransfer.date)
@@ -148,7 +147,7 @@ export function TransferModal({
       await createTransfer({
         data: {
           amount,
-          date: toISODateString(transferDate),
+          month: toISOMonthString(transferDate),
           sourceCategoryId: values.sourceCategoryId,
           destinationCategoryId: values.destinationCategoryId,
           description,
@@ -166,7 +165,11 @@ export function TransferModal({
       {...deletion.modalProps}
       title={
         <Text fw="bold">
-          {readOnlyReason ? "Transfer" : isEditing ? "Edit Transfer" : "New Transfer"}
+          {editingTransfer && readOnlyReason
+            ? activityLabels[editingTransfer.type]
+            : isEditing
+              ? "Edit Transfer"
+              : "New Transfer"}
         </Text>
       }
     >
@@ -182,17 +185,19 @@ export function TransferModal({
                 min={0}
                 required
               />
-              <Select
-                label="Source"
-                data={categoryOptions}
-                key={form.key("sourceCategoryId")}
-                {...form.getInputProps("sourceCategoryId")}
-                error={form.errors.sourceCategoryId}
-                placeholder={isEditing ? "Leftovers" : undefined}
-                required
-                searchable
-                disabled={isEditing}
-              />
+              {!isAdjustment && (
+                <Select
+                  label="Source"
+                  data={categoryOptions}
+                  key={form.key("sourceCategoryId")}
+                  {...form.getInputProps("sourceCategoryId")}
+                  error={form.errors.sourceCategoryId}
+                  placeholder={isEditing ? "Leftovers" : undefined}
+                  required
+                  searchable
+                  disabled={isEditing}
+                />
+              )}
               {!isEditing && (
                 <Group justify="center">
                   <ActionIcon
@@ -207,7 +212,7 @@ export function TransferModal({
                 </Group>
               )}
               <Select
-                label="Destination"
+                label={isAdjustment ? "Category" : "Destination"}
                 data={categoryOptions.filter(
                   (option) => option.value !== form.values.sourceCategoryId,
                 )}
@@ -227,7 +232,8 @@ export function TransferModal({
           </Fieldset>
           <ModalFooter>
             <Text size="sm" c="dimmed">
-              Transfer Date: {fullDateFormatter.format(transferDate)}
+              {isAdjustment ? "Adjustment" : "Transfer"} Date:{" "}
+              {fullDateFormatter.format(transferDate)}
             </Text>
             <Group gap="sm">
               {isEditing && onDelete && (
@@ -251,7 +257,12 @@ export function TransferModal({
       {editingTransfer && deletion.confirming && (
         <DynamicDeleteTransactionModal
           onClose={deletion.cancel}
-          transaction={editingTransfer.transaction}
+          item={{
+            kind: isAdjustment ? "adjustment" : "move",
+            id: editingTransfer.id,
+            label: activityLabels[editingTransfer.type],
+            date: editingTransfer.date,
+          }}
           onDelete={deletion.handleDelete}
         />
       )}

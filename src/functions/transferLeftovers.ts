@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
-import { endOfMonth } from "date-fns";
 import { object, string } from "valibot";
-import { activeCategories } from "~/lib/activeCategories";
 import { calculateBalances } from "~/lib/calculateBalance";
-import { toISODateString, toISOMonthString } from "~/lib/iso";
-import { leftoversTransferWhere } from "~/lib/leftoversTransferWhere";
+import { find } from "~/lib/collections";
+import { toISOMonthString } from "~/lib/iso";
+import { getLeftoversDestinations, leftoversArrivalMonth } from "~/lib/leftoversDestination";
+import { createMove, updateMove } from "~/lib/moves";
 import { getPrisma } from "~/lib/prisma";
 import { monthDate, validate } from "~/lib/schemas";
 
@@ -13,17 +13,23 @@ const inputSchema = object({
   destinationCategoryId: string(),
 });
 
+/**
+ * Moves the month's regular category leftovers into a fund that month, or into a regular category
+ * the next month. Replaces any other leftovers move that month, or deletes it if nothing is left to
+ * move.
+ */
 export const transferLeftovers = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { month, destinationCategoryId } }) => {
     const prisma = getPrisma();
-    const [existing, budget, destination] = await Promise.all([
-      prisma.transaction.findFirst({
-        where: leftoversTransferWhere(month, { destinationCategoryId }),
-        include: { transactionCategories: true },
+    const monthString = toISOMonthString(month);
+    const [existing, budget, destination, destinations] = await Promise.all([
+      prisma.move.findUnique({
+        where: { leftoversMonth: monthString },
+        include: { lines: { include: { category: true } } },
       }),
       prisma.budget.findUniqueOrThrow({
-        where: { month: toISOMonthString(month) },
+        where: { month: monthString },
         include: {
           budgetCategories: {
             where: { category: { accumulating: false } },
@@ -32,54 +38,61 @@ export const transferLeftovers = createServerFn({ method: "POST" })
         },
       }),
       prisma.category.findUniqueOrThrow({ where: { id: destinationCategoryId } }),
+      getLeftoversDestinations(month),
     ]);
-    if (!destination.accumulating) {
-      throw new Error("Destination must be an accumulating category");
-    }
-    if (activeCategories([destination], toISOMonthString(month)).length === 0) {
-      throw new Error("Destination must exist during the month");
+    if (!find(destinations, "id", destinationCategoryId)) {
+      throw new Error(
+        destination.accumulating
+          ? "Destination must exist during the month"
+          : "Destination must exist next month",
+      );
     }
 
-    const leftovers = (await calculateBalances(budget.budgetCategories, month)).filter(
-      ({ balance }) => balance !== 0,
-    );
-    if (leftovers.length === 0) {
+    const leftovers = await calculateBalances(budget.budgetCategories, month);
+
+    // Balances already include the existing move's lines this month, so build on top of them.
+    // A category may have switched between regular and fund since then, so go by what it is now.
+    const sourceAmounts = new Map<string, number>();
+    const add = (categoryId: string, amount: number) =>
+      sourceAmounts.set(categoryId, (sourceAmounts.get(categoryId) ?? 0) + amount);
+    for (const { categoryId, amount, category, month } of existing?.lines ?? []) {
+      if (month === monthString && !category.accumulating) {
+        add(categoryId, amount);
+      }
+    }
+    for (const { categoryId, balance } of leftovers) {
+      add(categoryId, -balance);
+    }
+    const sources = [...sourceAmounts]
+      .filter(([, amount]) => amount !== 0)
+      .map(([categoryId, amount]) => ({ categoryId, month: monthString, amount }));
+    if (sources.length === 0) {
+      if (existing) {
+        return prisma.move.delete({ where: { id: existing.id } });
+      }
       throw new Error("Nothing to transfer");
     }
-
-    const splitAmounts = new Map(
-      (existing?.transactionCategories ?? [])
-        .filter(({ categoryId }) => categoryId !== destinationCategoryId)
-        .map(({ categoryId, amount }) => [categoryId, amount]),
-    );
-    for (const { categoryId, balance } of leftovers) {
-      splitAmounts.set(categoryId, (splitAmounts.get(categoryId) ?? 0) - balance);
-    }
-    const splits = [...splitAmounts]
-      .filter(([, amount]) => amount !== 0)
-      .map(([categoryId, amount]) => ({ categoryId, amount }));
-    const total = -splits.reduce((sum, { amount }) => sum + amount, 0);
-    const transactionCategories =
-      total === 0 ? splits : [...splits, { categoryId: destinationCategoryId, amount: total }];
-
-    if (existing) {
-      return prisma.transaction.update({
-        where: { id: existing.id },
-        data: {
-          transactionCategories: { deleteMany: {}, create: transactionCategories },
-          transfer: { update: { amount: total } },
-        },
-      });
-    }
-
-    return prisma.transaction.create({
-      data: {
-        type: "TRANSFER",
-        amount: 0,
-        date: toISODateString(endOfMonth(month)),
-        vendor: "Leftovers",
-        transactionCategories: { create: transactionCategories },
-        transfer: { create: { amount: total, destinationCategoryId } },
+    const lines = [
+      ...sources,
+      {
+        categoryId: destinationCategoryId,
+        month: leftoversArrivalMonth(destination, month),
+        amount: -sources.reduce((sum, { amount }) => sum + amount, 0),
+        destination: true,
       },
+    ];
+
+    if (
+      existing &&
+      find(existing.lines, "destination", true)?.categoryId === destinationCategoryId
+    ) {
+      return updateMove(prisma, existing, { lines });
+    }
+
+    return prisma.$transaction(async (tx) => {
+      if (existing) {
+        await tx.move.delete({ where: { id: existing.id } });
+      }
+      return createMove(tx, { leftoversMonth: monthString, lines });
     });
   });

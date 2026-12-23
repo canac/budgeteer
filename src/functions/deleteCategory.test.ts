@@ -1,8 +1,10 @@
 import {
   createAmountRule,
+  createBalanceAdjustment,
   createBudget,
   createVendorRule,
   createCategory,
+  createMove,
   createTransaction,
 } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -51,6 +53,45 @@ describe("deleteCategory", () => {
     await expect(() => deleteCategory({ data: { categoryId, month: "2025-02" } })).rejects.toThrow(
       /transactions in the current or future months/,
     );
+  });
+
+  it("rejects deletion when transfers exist in the current or future months", async () => {
+    const source = await createCategory();
+    await createMove({
+      leftoversMonth: "2025-01",
+      lines: {
+        create: [
+          { categoryId: source.id, month: "2025-01", amount: -100 },
+          { categoryId, month: "2025-02", amount: 100, destination: true },
+        ],
+      },
+    });
+
+    await expect(() => deleteCategory({ data: { categoryId, month: "2025-02" } })).rejects.toThrow(
+      /transfers in the current or future months/,
+    );
+  });
+
+  it("rejects deletion when balance adjustments exist in the current or future months", async () => {
+    await createBalanceAdjustment({
+      category: { connect: { id: categoryId } },
+      month: "2025-02",
+    });
+
+    await expect(() => deleteCategory({ data: { categoryId, month: "2025-02" } })).rejects.toThrow(
+      /balance adjustments in the current or future months/,
+    );
+  });
+
+  it("allows deletion when transfers and adjustments are only in earlier months", async () => {
+    await Promise.all([
+      createBalanceAdjustment({ category: { connect: { id: categoryId } }, month: "2025-01" }),
+      createMove({
+        lines: { create: { categoryId, month: "2025-01", amount: 100, destination: true } },
+      }),
+    ]);
+
+    await expect(deleteCategory({ data: { categoryId, month: "2025-02" } })).resolves.not.toThrow();
   });
 
   it("rejects deletion when a vendor rule references the category", async () => {

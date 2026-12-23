@@ -6,6 +6,8 @@ const prisma = getPrisma();
 // Delete all existing data
 await prisma.transactionCategory.deleteMany();
 await prisma.transaction.deleteMany();
+await prisma.move.deleteMany();
+await prisma.balanceAdjustment.deleteMany();
 await prisma.category.deleteMany();
 await prisma.budget.deleteMany();
 

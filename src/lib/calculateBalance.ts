@@ -1,5 +1,5 @@
 import { partition } from "@std/collections";
-import { endOfMonth, startOfMonth } from "date-fns";
+import { endOfMonth, parseISO, subMonths } from "date-fns";
 import type { BudgetCategory, Category } from "~/prisma/client";
 import { find, pluck } from "~/lib/collections";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
@@ -14,14 +14,54 @@ interface BalanceFields {
   balance: number;
 }
 
+/**
+ * Sums each category's transaction splits, move lines and balance adjustments that count toward
+ * months `from` through `to` (YYYY-MM, inclusive). Omitting `from` sums all history.
+ */
+export async function sumActivity(
+  categoryIds: string[],
+  { from, to }: { from?: string; to: string },
+): Promise<Map<string, number>> {
+  const prisma = getPrisma();
+  const [splits, lines, adjustments] = await Promise.all([
+    prisma.transactionCategory.groupBy({
+      by: ["categoryId"],
+      where: {
+        categoryId: { in: categoryIds },
+        transaction: {
+          date: {
+            gte: from && toISODateString(parseISO(from)),
+            lte: toISODateString(endOfMonth(parseISO(to))),
+          },
+        },
+      },
+      _sum: { amount: true },
+    }),
+    prisma.moveLine.groupBy({
+      by: ["categoryId"],
+      where: { categoryId: { in: categoryIds }, month: { gte: from, lte: to } },
+      _sum: { amount: true },
+    }),
+    prisma.balanceAdjustment.groupBy({
+      by: ["categoryId"],
+      where: { categoryId: { in: categoryIds }, month: { gte: from, lte: to } },
+      _sum: { amount: true },
+    }),
+  ]);
+
+  const totals = new Map<string, number>();
+  for (const { categoryId, _sum } of [...splits, ...lines, ...adjustments]) {
+    totals.set(categoryId, (totals.get(categoryId) ?? 0) + (_sum.amount ?? 0));
+  }
+  return totals;
+}
+
 export async function calculateBalances<BC extends BudgetCategoryWithCategory>(
   budgetCategories: BC[],
   month: Date,
 ): Promise<Array<BC & BalanceFields>> {
   const prisma = getPrisma();
   const monthString = toISOMonthString(month);
-  const startDate = toISODateString(startOfMonth(month));
-  const endDate = toISODateString(endOfMonth(month));
 
   const [fundCategories, regularCategories] = partition(
     budgetCategories,
@@ -30,62 +70,40 @@ export async function calculateBalances<BC extends BudgetCategoryWithCategory>(
   const fundCategoryIds = pluck(fundCategories, "categoryId");
   const regularCategoryIds = pluck(regularCategories, "categoryId");
 
-  const [monthlyTransactionTotal, fundTransactionTotal, regularBudgeted, fundBudgeted] =
-    await Promise.all([
-      prisma.transactionCategory.groupBy({
-        by: ["categoryId"],
-        where: {
-          categoryId: { in: pluck(budgetCategories, "categoryId") },
-          transaction: {
-            date: { gte: startDate, lte: endDate },
-          },
-        },
-        _sum: { amount: true },
-      }),
-      prisma.transactionCategory.groupBy({
-        by: ["categoryId"],
-        where: {
-          categoryId: { in: fundCategoryIds },
-          transaction: {
-            date: { lte: endDate },
-          },
-        },
-        _sum: { amount: true },
-      }),
-      prisma.budgetCategory.groupBy({
-        by: ["categoryId"],
-        where: {
-          categoryId: { in: regularCategoryIds },
-          budget: { month: monthString },
-        },
-        _sum: { budgetedAmount: true },
-      }),
-      prisma.budgetCategory.groupBy({
-        by: ["categoryId"],
-        where: {
-          categoryId: { in: fundCategoryIds },
-          budget: { month: { lte: monthString } },
-        },
-        _sum: { budgetedAmount: true },
-      }),
-    ]);
+  const [monthTotals, fundTotals, regularBudgeted, fundBudgeted] = await Promise.all([
+    sumActivity(pluck(budgetCategories, "categoryId"), { from: monthString, to: monthString }),
+    sumActivity(fundCategoryIds, { to: monthString }),
+    prisma.budgetCategory.groupBy({
+      by: ["categoryId"],
+      where: {
+        categoryId: { in: regularCategoryIds },
+        budget: { month: monthString },
+      },
+      _sum: { budgetedAmount: true },
+    }),
+    prisma.budgetCategory.groupBy({
+      by: ["categoryId"],
+      where: {
+        categoryId: { in: fundCategoryIds },
+        budget: { month: { lte: monthString } },
+      },
+      _sum: { budgetedAmount: true },
+    }),
+  ]);
 
   return budgetCategories.map((budgetCategory) => {
     const { categoryId } = budgetCategory;
     const isCategoryFund = budgetCategory.category.accumulating;
-    const monthTransactionTotal =
-      find(monthlyTransactionTotal, "categoryId", categoryId)?._sum.amount ?? 0;
-    const transactionTotal = isCategoryFund
-      ? (find(fundTransactionTotal, "categoryId", categoryId)?._sum.amount ?? 0)
-      : monthTransactionTotal;
+    const monthTotal = monthTotals.get(categoryId) ?? 0;
+    const activityTotal = isCategoryFund ? (fundTotals.get(categoryId) ?? 0) : monthTotal;
     const budgeted =
       find(isCategoryFund ? fundBudgeted : regularBudgeted, "categoryId", categoryId)?._sum
         .budgetedAmount ?? 0;
 
     return {
       ...budgetCategory,
-      spent: monthTransactionTotal === 0 ? 0 : -monthTransactionTotal,
-      balance: budgeted + transactionTotal,
+      spent: monthTotal === 0 ? 0 : -monthTotal,
+      balance: budgeted + activityTotal,
     } satisfies BC & BalanceFields;
   });
 }
@@ -114,23 +132,15 @@ export async function calculateCategoryBalance({
   month: Date;
   category: Pick<Category, "id" | "accumulating">;
 }): Promise<number> {
-  const aggregateTransactions = await getPrisma().transactionCategory.aggregate({
-    _sum: { amount: true },
-    where: {
-      categoryId: category.id,
-      transaction: {
-        date: {
-          gte: category.accumulating ? undefined : toISODateString(startOfMonth(month)),
-          lte: toISODateString(endOfMonth(month)),
-        },
-      },
-    },
+  const monthString = toISOMonthString(month);
+  const totals = await sumActivity([category.id], {
+    from: category.accumulating ? undefined : monthString,
+    to: monthString,
   });
-  const totalTransactionAmount = aggregateTransactions._sum.amount ?? 0;
 
   return (
-    (await getTotalBudgetedAmount({ month: toISOMonthString(month), category })) +
-    totalTransactionAmount
+    (await getTotalBudgetedAmount({ month: monthString, category })) +
+    (totals.get(category.id) ?? 0)
   );
 }
 
@@ -150,17 +160,10 @@ export async function calculateCategoryStartingBalance({
     return totalBudgetedAmount;
   }
 
-  const aggregateTransactions = await getPrisma().transactionCategory.aggregate({
-    _sum: { amount: true },
-    where: {
-      categoryId: category.id,
-      transaction: {
-        // Only include transactions before the start of this budget
-        date: { lt: toISODateString(startOfMonth(month)) },
-      },
-    },
+  // Only include activity before the start of this budget
+  const totals = await sumActivity([category.id], {
+    to: toISOMonthString(subMonths(month, 1)),
   });
-  const totalTransactionAmount = aggregateTransactions._sum.amount ?? 0;
 
-  return totalBudgetedAmount + totalTransactionAmount;
+  return totalBudgetedAmount + (totals.get(category.id) ?? 0);
 }

@@ -1,5 +1,7 @@
 import {
+  createBalanceAdjustment,
   createCategory,
+  createMove,
   createExternalAccount,
   createExternalTransaction,
   createTransaction,
@@ -10,6 +12,41 @@ import { pluck, range } from "~/lib/collections";
 import { searchTransactions } from "./searchTransactions.ts";
 
 describe("searchTransactions", () => {
+  const names = (result?: Awaited<ReturnType<typeof searchTransactions>>) =>
+    (result?.transactions ?? []).map((row) =>
+      row.kind === "transaction" ? row.vendor : row.description,
+    );
+
+  const createTestMove = async (
+    description: string,
+    {
+      leftoversMonth = "",
+      month = "2025-02",
+      amount = 100,
+      sourceId = "",
+      destinationId = "",
+    } = {},
+  ) => {
+    const [source, destination] = await Promise.all([createCategory(), createCategory()]);
+    return createMove({
+      leftoversMonth: leftoversMonth || null,
+      description,
+      lines: {
+        create: [
+          { categoryId: sourceId || source.id, month, amount: -amount },
+          { categoryId: destinationId || destination.id, month, amount, destination: true },
+        ],
+      },
+    });
+  };
+
+  const createTestAdjustment = async ({ month = "2025-02", amount = 100 } = {}) =>
+    createBalanceAdjustment({
+      category: { connect: { id: (await createCategory()).id } },
+      month,
+      amount,
+    });
+
   it("filters by date range inclusively", async () => {
     await Promise.all([
       createTransaction({ date: "2025-01-01", vendor: "Before" }),
@@ -20,7 +57,7 @@ describe("searchTransactions", () => {
     const result = await searchTransactions({
       data: { pageSize: 10, fromDate: "2025-02-01", toDate: "2025-02-28" },
     });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Inside"]);
+    expect(names(result)).toEqual(["Inside"]);
   });
 
   it("filters by exact vendor", async () => {
@@ -30,7 +67,7 @@ describe("searchTransactions", () => {
     ]);
 
     const result = await searchTransactions({ data: { pageSize: 10, vendor: "Costco" } });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Costco"]);
+    expect(names(result)).toEqual(["Costco"]);
   });
 
   it("filters by category", async () => {
@@ -44,7 +81,7 @@ describe("searchTransactions", () => {
     ]);
 
     const result = await searchTransactions({ data: { pageSize: 10, categoryId: category.id } });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Matched"]);
+    expect(names(result)).toEqual(["Matched"]);
   });
 
   it("filters by external account", async () => {
@@ -66,52 +103,67 @@ describe("searchTransactions", () => {
     ]);
 
     const result = await searchTransactions({ data: { pageSize: 10, accountId: account.id } });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Matched"]);
+    expect(names(result)).toEqual(["Matched"]);
   });
 
   it("excludes balance adjustments when no type is given", async () => {
     await Promise.all([
       createTransaction({ vendor: "Normal", date: "2025-02-10" }),
-      createTransaction({ vendor: "Adjustment", date: "2025-02-11", type: "BALANCE_ADJUSTMENT" }),
+      createTestAdjustment(),
     ]);
 
     const result = await searchTransactions({
       data: { pageSize: 10, fromDate: "2025-02-01", toDate: "2025-02-28" },
     });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Normal"]);
+    expect(names(result)).toEqual(["Normal"]);
   });
 
   it("filters by balance adjustment type", async () => {
-    await Promise.all([
+    const [, january, february] = await Promise.all([
       createTransaction({ vendor: "Normal" }),
-      createTransaction({ vendor: "Adjustment", type: "BALANCE_ADJUSTMENT" }),
+      createTestAdjustment({ month: "2025-01", amount: -900 }),
+      createTestAdjustment({ month: "2025-02", amount: 100 }),
+      createTestAdjustment({ month: "2025-03" }),
     ]);
 
-    const result = await searchTransactions({
-      data: { pageSize: 10, type: "BALANCE_ADJUSTMENT" },
-    });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Adjustment"]);
+    const data = { pageSize: 10, type: "ADJUSTMENT", toDate: "2025-02-28" } as const;
+    const [byDate, byAmount] = await Promise.all([
+      searchTransactions({ data }),
+      searchTransactions({ data: { ...data, sort: "amount", pageSize: 1 } }),
+    ]);
+
+    expect(byDate.transactions).toMatchObject([
+      { kind: "adjustment", id: february.id, date: "2025-02-01", amount: 100 },
+      { kind: "adjustment", id: january.id, date: "2025-01-01", amount: -900 },
+    ]);
+    expect(pluck(byAmount.transactions, "id")).toEqual([january.id]);
+    expect(byAmount.total).toBe(2);
   });
 
-  it("filters by transfer type", async () => {
+  it("filters by transfer and leftovers types", async () => {
     await Promise.all([
       createTransaction({ vendor: "Normal" }),
-      createTransaction({ vendor: "Moved", type: "TRANSFER" }),
+      createTestMove("Moved"),
+      createTestMove("Rolled", { leftoversMonth: "2025-02" }),
     ]);
 
-    const result = await searchTransactions({ data: { pageSize: 10, type: "TRANSFER" } });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Moved"]);
+    const [transfers, leftovers] = await Promise.all([
+      searchTransactions({ data: { pageSize: 10, type: "TRANSFER" } }),
+      searchTransactions({ data: { pageSize: 10, type: "LEFTOVERS" } }),
+    ]);
+    expect(names(transfers)).toEqual(["Moved"]);
+    expect(names(leftovers)).toEqual(["Rolled"]);
   });
 
   it("filters by transaction type", async () => {
     await Promise.all([
       createTransaction({ vendor: "Normal" }),
-      createTransaction({ vendor: "Moved", type: "TRANSFER" }),
-      createTransaction({ vendor: "Adjustment", type: "BALANCE_ADJUSTMENT" }),
+      createTestMove("Moved"),
+      createTestAdjustment(),
     ]);
 
     const result = await searchTransactions({ data: { pageSize: 10, type: "TRANSACTION" } });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Normal"]);
+    expect(names(result)).toEqual(["Normal"]);
   });
 
   it("combines filters with AND", async () => {
@@ -127,12 +179,7 @@ describe("searchTransactions", () => {
       withCategory("Chipotle", "2025-02-10"),
       withCategory("Chipotle", "2025-05-10"),
       createTransaction({ vendor: "Chipotle", date: "2025-02-12" }),
-      createTransaction({
-        vendor: "Chipotle",
-        date: "2025-02-14",
-        type: "TRANSFER",
-        transactionCategories: { create: [{ amount: -100, categoryId: category.id }] },
-      }),
+      createTestMove("Chipotle", { destinationId: category.id }),
     ]);
 
     const result = await searchTransactions({
@@ -159,7 +206,7 @@ describe("searchTransactions", () => {
     const result = await searchTransactions({
       data: { pageSize: 10, fromDate: "2025-02-01", toDate: "2025-02-28" },
     });
-    expect(pluck(result.transactions, "vendor")).toEqual(["New", "Mid", "Old"]);
+    expect(names(result)).toEqual(["New", "Mid", "Old"]);
   });
 
   it("returns the total count alongside the page of transactions", async () => {
@@ -189,9 +236,9 @@ describe("searchTransactions", () => {
     ]);
 
     expect(page1.total).toBe(5);
-    expect(pluck(page1.transactions, "vendor")).toEqual(["V4", "V3"]);
-    expect(pluck(page2.transactions, "vendor")).toEqual(["V2", "V1"]);
-    expect(pluck(page3.transactions, "vendor")).toEqual(["V0"]);
+    expect(names(page1)).toEqual(["V4", "V3"]);
+    expect(names(page2)).toEqual(["V2", "V1"]);
+    expect(names(page3)).toEqual(["V0"]);
   });
 
   it("sorts by absolute amount, largest first", async () => {
@@ -204,35 +251,109 @@ describe("searchTransactions", () => {
     const result = await searchTransactions({
       data: { pageSize: 10, fromDate: "2025-01-01", sort: "amount" },
     });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Big", "Refund", "Small"]);
+    expect(names(result)).toEqual(["Big", "Refund", "Small"]);
   });
 
-  it("sorts transfers by the transfer amount", async () => {
-    const [source, destination] = await Promise.all([
-      createCategory({ name: "Source" }),
-      createCategory({ name: "Destination" }),
-    ]);
+  it("sorts moves by the amount sent to the destination", async () => {
     await Promise.all([
       createTransaction({ vendor: "Purchase", date: "2025-02-20", amount: -500 }),
-      createTransaction({
-        vendor: "Transfer",
-        date: "2025-02-01",
-        type: "TRANSFER",
-        amount: 0,
-        transfer: {
-          create: {
-            amount: 1000,
-            sourceCategoryId: source.id,
-            destinationCategoryId: destination.id,
-          },
-        },
-      }),
+      createTestMove("Transfer", { month: "2025-01", amount: 1000 }),
     ]);
 
     const result = await searchTransactions({
       data: { pageSize: 10, fromDate: "2025-01-01", sort: "amount" },
     });
-    expect(pluck(result.transactions, "vendor")).toEqual(["Transfer", "Purchase"]);
+    expect(names(result)).toEqual(["Transfer", "Purchase"]);
+  });
+
+  it("merges moves into the date order across pages", async () => {
+    await Promise.all([
+      createTransaction({ vendor: "Newest", date: "2025-03-20" }),
+      createTestMove("Middle"),
+      createTransaction({ vendor: "Oldest", date: "2025-02-10" }),
+    ]);
+
+    const [page1, page2] = await Promise.all(
+      [1, 2].map((page) =>
+        searchTransactions({ data: { page, pageSize: 2, fromDate: "2025-02-01" } }),
+      ),
+    );
+
+    expect(page1?.total).toBe(3);
+    expect(names(page1)).toEqual(["Newest", "Middle"]);
+    expect(names(page2)).toEqual(["Oldest"]);
+  });
+
+  it("finds moves that touch the category", async () => {
+    const category = await createCategory();
+    await Promise.all([
+      createTestMove("Into", { month: "2025-03", destinationId: category.id }),
+      createTestMove("Out of", { month: "2025-01", sourceId: category.id }),
+      createTestMove("Elsewhere"),
+    ]);
+
+    const result = await searchTransactions({ data: { pageSize: 10, categoryId: category.id } });
+    expect(names(result)).toEqual(["Into", "Out of"]);
+  });
+
+  it.each([
+    { fromDate: "2025-02-28", toDate: "2025-02-28", found: ["Moved"] },
+    { fromDate: "2025-02-15", toDate: "2025-03-15", found: ["Moved"] },
+    { fromDate: "2025-02-01", toDate: "2025-02-27", found: [] },
+    { fromDate: "2025-03-01", toDate: "2025-03-31", found: [] },
+  ])("dates moves on their month's last day: $fromDate to $toDate", async (options) => {
+    const { found, ...range } = options;
+    await createTestMove("Moved");
+
+    const result = await searchTransactions({ data: { pageSize: 10, ...range } });
+
+    expect(names(result)).toEqual(found);
+    expect(result.total).toBe(found.length);
+  });
+
+  it.each([
+    { fromDate: "2025-02-28", toDate: "2025-03-01", found: ["2025-02-28"] },
+    { fromDate: "2025-03-01", toDate: "2025-03-31", found: ["2025-03-01"] },
+    { fromDate: "2025-03-02", toDate: "2025-03-31", found: [] },
+  ])("finds leftovers once by either month: $fromDate to $toDate", async (options) => {
+    const { found, ...range } = options;
+    const [source, destination] = await Promise.all([createCategory(), createCategory()]);
+    await createMove({
+      leftoversMonth: "2025-02",
+      lines: {
+        create: [
+          { categoryId: source.id, month: "2025-02", amount: -100 },
+          { categoryId: destination.id, month: "2025-03", amount: 100, destination: true },
+        ],
+      },
+    });
+
+    const result = await searchTransactions({ data: { pageSize: 10, ...range } });
+
+    expect(pluck(result.transactions, "date")).toEqual(found);
+    expect(result.total).toBe(found.length);
+  });
+
+  it("dates adjustments on their month's first day", async () => {
+    await createTestAdjustment();
+
+    const [from, after] = await Promise.all(
+      ["2025-02-01", "2025-02-02"].map((fromDate) =>
+        searchTransactions({ data: { pageSize: 10, type: "ADJUSTMENT", fromDate } }),
+      ),
+    );
+
+    expect([from?.total, after?.total]).toEqual([1, 0]);
+  });
+
+  it("leaves moves out of vendor searches", async () => {
+    await Promise.all([
+      createTransaction({ vendor: "Costco", date: "2025-02-10" }),
+      createTestMove("Costco"),
+    ]);
+
+    const result = await searchTransactions({ data: { pageSize: 10, vendor: "Costco" } });
+    expect(result.transactions).toMatchObject([{ kind: "transaction" }]);
   });
 
   it("breaks amount ties by newest date", async () => {
@@ -244,7 +365,7 @@ describe("searchTransactions", () => {
     const result = await searchTransactions({
       data: { pageSize: 10, fromDate: "2025-01-01", sort: "amount" },
     });
-    expect(pluck(result.transactions, "vendor")).toEqual(["New", "Old"]);
+    expect(names(result)).toEqual(["New", "Old"]);
   });
 
   it("paginates across the amount order", async () => {
@@ -265,9 +386,9 @@ describe("searchTransactions", () => {
     );
 
     expect(page1?.total).toBe(5);
-    expect(pluck(page1?.transactions ?? [], "vendor")).toEqual(["V0", "V1"]);
-    expect(pluck(page2?.transactions ?? [], "vendor")).toEqual(["V2", "V3"]);
-    expect(pluck(page3?.transactions ?? [], "vendor")).toEqual(["V4"]);
+    expect(names(page1)).toEqual(["V0", "V1"]);
+    expect(names(page2)).toEqual(["V2", "V3"]);
+    expect(names(page3)).toEqual(["V4"]);
   });
 
   it("does not count the sort as a filter", async () => {

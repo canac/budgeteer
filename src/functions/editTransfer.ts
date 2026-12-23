@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { gtValue, nullish, object, pipe, string } from "valibot";
+import { updateMove } from "~/lib/moves";
 import { getPrisma } from "~/lib/prisma";
 import { pennies, validate } from "~/lib/schemas";
 
@@ -13,37 +14,18 @@ export const editTransfer = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { id, amount, description } }) => {
     const prisma = getPrisma();
-    const { transactionId, sourceCategoryId, destinationCategoryId } =
-      await prisma.transfer.findUniqueOrThrow({ where: { id } });
-    if (!sourceCategoryId) {
-      throw new Error("Leftovers transfers may not be edited");
+    const move = await prisma.move.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+    if (move.leftoversMonth) {
+      throw new Error("Only transfers may be edited");
     }
 
-    return prisma.transfer.update({
-      where: { id },
-      data: {
-        amount,
-        transaction: {
-          update: {
-            description,
-            transactionCategories: {
-              update: [
-                {
-                  where: {
-                    transactionId_categoryId: { transactionId, categoryId: sourceCategoryId },
-                  },
-                  data: { amount: -amount },
-                },
-                {
-                  where: {
-                    transactionId_categoryId: { transactionId, categoryId: destinationCategoryId },
-                  },
-                  data: { amount },
-                },
-              ],
-            },
-          },
-        },
-      },
+    return updateMove(prisma, move, {
+      description,
+      lines: move.lines.map(({ categoryId, month, destination }) => ({
+        categoryId,
+        month,
+        destination,
+        amount: destination ? amount : -amount,
+      })),
     });
   });

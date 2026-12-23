@@ -66,7 +66,6 @@ export const reviewTransaction = createServerFn({ method: "POST" })
         accept &&
           tx.transaction.create({
             data: {
-              type: "TRANSACTION",
               amount: externalTransaction.amount,
               date: externalTransaction.date,
               vendor: accept.vendor,

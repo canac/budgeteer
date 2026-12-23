@@ -1,4 +1,4 @@
-import { createCategory, createTransaction } from "test/mocks.ts";
+import { createCategory, createMove } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getPrisma } from "../../test/helpers.ts";
 import { editTransfer } from "./editTransfer.ts";
@@ -6,8 +6,7 @@ import { editTransfer } from "./editTransfer.ts";
 describe("editTransfer", () => {
   const prisma = getPrisma();
 
-  let transferId: string;
-  let transactionId: string;
+  let moveId: string;
   let sourceCategoryId: string;
   let destinationCategoryId: string;
   beforeEach(async () => {
@@ -15,84 +14,49 @@ describe("editTransfer", () => {
     sourceCategoryId = source.id;
     destinationCategoryId = destination.id;
 
-    const transaction = await createTransaction({
-      type: "TRANSFER",
-      amount: 0,
-      date: "2025-01-31",
-      vendor: "Transfer",
+    const move = await createMove({
       description: "Original",
-      transactionCategories: {
+      lines: {
         create: [
-          { categoryId: sourceCategoryId, amount: -5000 },
-          { categoryId: destinationCategoryId, amount: 5000 },
+          { categoryId: sourceCategoryId, month: "2025-01", amount: -5000 },
+          { categoryId: destinationCategoryId, month: "2025-01", amount: 5000, destination: true },
         ],
       },
-      transfer: {
-        create: { amount: 5000, sourceCategoryId, destinationCategoryId },
-      },
     });
-    transactionId = transaction.id;
-
-    const transfer = await prisma.transfer.findUniqueOrThrow({ where: { transactionId } });
-    transferId = transfer.id;
+    moveId = move.id;
   });
 
-  it("updates the transfer amount", async () => {
-    await editTransfer({ data: { id: transferId, amount: 7500 } });
+  const description = async () =>
+    (await prisma.move.findUniqueOrThrow({ where: { id: moveId } })).description;
 
-    const transfer = await prisma.transfer.findUniqueOrThrow({ where: { id: transferId } });
-    expect(transfer.amount).toBe(7500);
-  });
+  it("updates the source and destination amounts", async () => {
+    await editTransfer({ data: { id: moveId, amount: 7500 } });
 
-  it("updates the source and destination category amounts", async () => {
-    await editTransfer({ data: { id: transferId, amount: 7500 } });
-
-    const categories = await prisma.transactionCategory.findMany({
-      where: { transactionId },
-      orderBy: { amount: "asc" },
-    });
-    expect(categories).toMatchObject([
-      { categoryId: sourceCategoryId, amount: -7500 },
-      { categoryId: destinationCategoryId, amount: 7500 },
+    const lines = await prisma.moveLine.findMany({ where: { moveId }, orderBy: { amount: "asc" } });
+    expect(lines).toMatchObject([
+      { categoryId: sourceCategoryId, month: "2025-01", amount: -7500, destination: false },
+      { categoryId: destinationCategoryId, month: "2025-01", amount: 7500, destination: true },
     ]);
-  });
-
-  it("keeps the transaction amount at zero", async () => {
-    await editTransfer({ data: { id: transferId, amount: 7500 } });
-
-    const transaction = await prisma.transaction.findUniqueOrThrow({
-      where: { id: transactionId },
-    });
-    expect(transaction.amount).toBe(0);
   });
 
   it("updates the description", async () => {
     await editTransfer({
-      data: { id: transferId, amount: 5000, description: "Cover overspending" },
+      data: { id: moveId, amount: 5000, description: "Cover overspending" },
     });
 
-    const transaction = await prisma.transaction.findUniqueOrThrow({
-      where: { id: transactionId },
-    });
-    expect(transaction.description).toBe("Cover overspending");
+    expect(await description()).toBe("Cover overspending");
   });
 
   it("clears the description when passed null", async () => {
-    await editTransfer({ data: { id: transferId, amount: 5000, description: null } });
+    await editTransfer({ data: { id: moveId, amount: 5000, description: null } });
 
-    const transaction = await prisma.transaction.findUniqueOrThrow({
-      where: { id: transactionId },
-    });
-    expect(transaction.description).toBeNull();
+    expect(await description()).toBeNull();
   });
 
   it("leaves the description unchanged when omitted", async () => {
-    await editTransfer({ data: { id: transferId, amount: 7500 } });
+    await editTransfer({ data: { id: moveId, amount: 7500 } });
 
-    const transaction = await prisma.transaction.findUniqueOrThrow({
-      where: { id: transactionId },
-    });
-    expect(transaction.description).toBe("Original");
+    expect(await description()).toBe("Original");
   });
 
   it("rejects an unknown transfer", async () => {
@@ -101,11 +65,11 @@ describe("editTransfer", () => {
     );
   });
 
-  it("rejects leftovers transfers", async () => {
-    await prisma.transfer.update({ where: { id: transferId }, data: { sourceCategoryId: null } });
+  it("rejects other kinds of moves", async () => {
+    await prisma.move.update({ where: { id: moveId }, data: { leftoversMonth: "2025-01" } });
 
-    await expect(() => editTransfer({ data: { id: transferId, amount: 7500 } })).rejects.toThrow(
-      "Leftovers transfers may not be edited",
+    await expect(() => editTransfer({ data: { id: moveId, amount: 7500 } })).rejects.toThrow(
+      "Only transfers may be edited",
     );
   });
 });

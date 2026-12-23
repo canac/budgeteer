@@ -20,7 +20,7 @@ export const getVendorCategorySuggestions = createServerFn()
   .handler(async ({ data: { vendor } }): Promise<CategorySuggestion[]> => {
     const history = await getPrisma().transactionCategory.findMany({
       where: {
-        transaction: { vendor, type: "TRANSACTION" },
+        transaction: { vendor },
       },
       select: {
         categoryId: true,

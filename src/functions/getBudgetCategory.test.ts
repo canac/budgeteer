@@ -1,4 +1,10 @@
-import { createBudget, createCategory, createTransaction } from "test/mocks.ts";
+import {
+  createBalanceAdjustment,
+  createBudget,
+  createCategory,
+  createMove,
+  createTransaction,
+} from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Budget } from "~/prisma/client.ts";
 import { getPrisma } from "../../test/helpers.ts";
@@ -48,6 +54,34 @@ describe("getBudgetCategory", () => {
       "2025-01-15",
     ]);
     expect(result.deletable).toMatchObject({ valid: false });
+  });
+
+  it("lists the category's share of the month's moves and adjustments", async () => {
+    const other = await createCategory();
+    const [transfer, adjustment] = await Promise.all([
+      createMove({
+        lines: {
+          create: [
+            { categoryId, month: "2025-01", amount: -700 },
+            { categoryId: other.id, month: "2025-01", amount: 700, destination: true },
+          ],
+        },
+      }),
+      createBalanceAdjustment({
+        category: { connect: { id: categoryId } },
+        month: "2025-01",
+        amount: 300,
+      }),
+      createBalanceAdjustment({ category: { connect: { id: categoryId } }, month: "2025-02" }),
+    ]);
+
+    const result = await getBudgetCategory({ data: { month: "2025-01", categoryId } });
+
+    expect(result.transactions).toMatchObject([
+      { kind: "move", id: transfer.id, amount: -700, date: "2025-01-31" },
+      { kind: "adjustment", id: adjustment.id, amount: 300, date: "2025-01-01" },
+    ]);
+    expect(result.transactionTotal).toBe(-400);
   });
 
   it("returns deletable.valid=true when no transactions or rules block deletion", async () => {

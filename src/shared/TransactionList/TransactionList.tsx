@@ -4,11 +4,13 @@ import { createLink, linkOptions, useRouter } from "@tanstack/react-router";
 import clsx from "clsx";
 import { parseISO } from "date-fns";
 import { forwardRef, type ReactNode, useState } from "react";
-import type { getBudgetCategory } from "~/functions/getBudgetCategory";
+import type { ActivityRow, TransactionRow } from "~/lib/activityRows";
 import type { Category } from "~/prisma/client";
 import type { TransactionModalProps } from "~/shared/TransactionModal/TransactionModal";
-import type { TransferModalProps } from "~/shared/TransferModal/TransferModal";
+import type { EditTransfer, TransferModalProps } from "~/shared/TransferModal/TransferModal";
+import { getMove } from "~/functions/getMove";
 import { getTransaction } from "~/functions/getTransaction";
+import { activityLabels } from "~/lib/activityTypes";
 import { formatCurrency, shortDateFormatter } from "~/lib/formatters";
 import { preloadOnHover } from "~/lib/preloadOnHover";
 import { sortByAmount, type TransactionSort } from "~/lib/transactionSort";
@@ -23,22 +25,11 @@ import {
 } from "~/shared/TransferModal/DynamicTransferModal";
 import classes from "./TransactionList.module.css";
 
-type BaseTransaction = Awaited<ReturnType<typeof getBudgetCategory>>["transactions"][number];
 type CategoryRef = Pick<Category, "id" | "name">;
-
-type ListTransaction = Omit<BaseTransaction, "transfer"> & {
-  transfer:
-    | (NonNullable<BaseTransaction["transfer"]> & {
-        sourceCategory?: CategoryRef | null;
-        destinationCategory?: CategoryRef;
-      })
-    | null;
-  transactionCategories?: CategoryRef[];
-};
 
 interface TransactionListProps {
   className?: string;
-  transactions: ListTransaction[];
+  transactions: ActivityRow[];
   extraRows?: ReactNode;
   showCategories?: boolean;
   month?: string;
@@ -107,78 +98,49 @@ function TransferSourceBadge({
   );
 }
 
-// Per-category lists show this category's split, so transfers keep their direction
-function displayedAmount(transaction: ListTransaction, showCategories: boolean | undefined) {
-  return showCategories ? (transaction.transfer?.amount ?? transaction.amount) : transaction.amount;
-}
-
-function isLeftoversTransfer(transaction: ListTransaction) {
-  const { transfer } = transaction;
-  return !!transfer && !transfer.sourceCategoryId;
-}
-
 type Editing = { readOnlyReason?: string } & (
   | { type: "transaction"; transaction: NonNullable<TransactionModalProps["editingTransaction"]> }
   | { type: "transfer"; transfer: NonNullable<TransferModalProps["editingTransfer"]> }
 );
 
-function uneditableReason(transaction: ListTransaction) {
-  if (transaction.type === "BALANCE_ADJUSTMENT") {
-    return "Cannot edit balance adjustments";
+const readOnlyReasons: Partial<Record<EditTransfer["type"], string>> = {
+  LEFTOVERS: "Cannot edit leftovers transfers",
+  ADJUSTMENT: "Cannot edit balance adjustments",
+};
+
+const transferIcons: Record<EditTransfer["type"], ReactNode> = {
+  TRANSFER: <IconArrowsRightLeft />,
+  LEFTOVERS: <IconArrowsRightLeft />,
+  ADJUSTMENT: <IconPencilDollar />,
+};
+
+function transferType(row: Exclude<ActivityRow, TransactionRow>): EditTransfer["type"] {
+  if (row.kind === "adjustment") {
+    return "ADJUSTMENT";
   }
-  if (isLeftoversTransfer(transaction)) {
-    return "Cannot edit leftovers transfers";
-  }
-  return null;
+  return row.source ? "TRANSFER" : "LEFTOVERS";
 }
 
-interface TransactionTypeIconProps {
-  transaction: ListTransaction;
-}
-
-function TransactionTypeIcon({ transaction }: TransactionTypeIconProps) {
-  if (transaction.type === "TRANSFER") {
-    return (
-      <ThemeIcon className={classes.transactionType}>
-        <IconArrowsRightLeft />
-      </ThemeIcon>
-    );
+function RowCategories({ row, month }: { row: ActivityRow; month?: string }) {
+  if (row.kind === "transaction") {
+    return row.categories.map((category) => (
+      <CategoryBadge key={category.id} month={month} category={category} />
+    ));
   }
-
-  if (transaction.type === "BALANCE_ADJUSTMENT") {
-    return (
-      <ThemeIcon className={classes.transactionType}>
-        <IconPencilDollar />
-      </ThemeIcon>
-    );
+  if (row.kind === "adjustment") {
+    return <CategoryBadge month={month} category={row.category} />;
   }
-
-  return null;
-}
-
-function TransactionCategories({
-  transaction,
-  month,
-}: {
-  transaction: ListTransaction;
-  month?: string;
-}) {
-  const { transfer } = transaction;
-  if (
-    transfer?.destinationCategory &&
-    (transfer.sourceCategory || isLeftoversTransfer(transaction))
-  ) {
-    return (
-      <>
-        <TransferSourceBadge month={month} category={transfer.sourceCategory} color="orange" />
-        {" → "}
-        <CategoryBadge month={month} category={transfer.destinationCategory} color="teal" />
-      </>
-    );
-  }
-  return transaction.transactionCategories?.map((category) => (
-    <CategoryBadge key={category.id} month={month} category={category} />
-  ));
+  return (
+    <>
+      <TransferSourceBadge month={month} category={row.source} color="orange" />
+      {" → "}
+      <CategoryBadge
+        month={month && row.destination.month}
+        category={row.destination}
+        color="teal"
+      />
+    </>
+  );
 }
 
 export function TransactionList({
@@ -194,30 +156,28 @@ export function TransactionList({
 
   const handleUpdate = () => router.invalidate();
   const sortedTransactions =
-    sort === "amount"
-      ? sortByAmount(transactions, (transaction) => displayedAmount(transaction, showCategories))
-      : transactions;
+    sort === "amount" ? sortByAmount(transactions, (row) => row.amount) : transactions;
 
-  const handleEdit = async (transaction: ListTransaction) => {
-    const fetched = await getTransaction({
-      data: { id: transaction.id },
-    });
+  const handleEdit = async (row: ActivityRow) => {
+    if (row.kind === "transaction") {
+      const transaction = await getTransaction({ data: { id: row.id } });
+      setEditing({ type: "transaction", transaction });
+      return;
+    }
 
-    const readOnlyReason = uneditableReason(transaction) ?? undefined;
-    setEditing(
-      fetched.transfer
-        ? {
-            type: "transfer",
-            transfer: {
-              ...fetched.transfer,
-              date: fetched.date,
-              description: fetched.description,
-              transaction: fetched,
-            },
-            readOnlyReason,
-          }
-        : { type: "transaction", transaction: fetched, readOnlyReason },
-    );
+    const shared = { type: transferType(row), date: row.date };
+    const transfer =
+      row.kind === "move"
+        ? { ...shared, ...(await getMove({ data: { id: row.id } })) }
+        : {
+            ...shared,
+            id: row.id,
+            description: row.description,
+            amount: row.amount,
+            sourceCategoryId: null,
+            destinationCategoryId: row.category.id,
+          };
+    setEditing({ type: "transfer", transfer, readOnlyReason: readOnlyReasons[transfer.type] });
   };
 
   return (
@@ -241,40 +201,39 @@ export function TransactionList({
         />
       )}
       <List className={clsx(classes.root, className)}>
-        {sortedTransactions.map((transaction) => {
-          const income = transaction.type !== "TRANSFER" && transaction.amount >= 0;
-          const amount = displayedAmount(transaction, showCategories);
-
-          return (
-            <ListRow
-              key={transaction.id}
-              icon={<TransactionTypeIcon transaction={transaction} />}
-              title={transaction.vendor}
-              meta={
-                <>
-                  {shortDateFormatter.format(parseISO(transaction.date))}
-                  {transaction.description && (
-                    <Text span inherit fs="italic">
-                      {` · ${transaction.description}`}
-                    </Text>
-                  )}
-                </>
-              }
-              tags={
-                showCategories ? (
-                  <TransactionCategories transaction={transaction} month={month} />
-                ) : undefined
-              }
-              value={
-                <Text className={income ? "positive" : undefined}>{formatCurrency(amount)}</Text>
-              }
-              {...preloadOnHover(
-                transaction.transfer ? preloadTransferModal : preloadTransactionModal,
-              )}
-              onClick={() => handleEdit(transaction)}
-            />
-          );
-        })}
+        {sortedTransactions.map((row) => (
+          <ListRow
+            key={`${row.kind}-${row.id}`}
+            icon={
+              row.kind !== "transaction" && (
+                <ThemeIcon className={classes.transactionType}>
+                  {transferIcons[transferType(row)]}
+                </ThemeIcon>
+              )
+            }
+            title={row.kind === "transaction" ? row.vendor : activityLabels[transferType(row)]}
+            meta={
+              <>
+                {shortDateFormatter.format(parseISO(row.date))}
+                {row.description && (
+                  <Text span inherit fs="italic">
+                    {` · ${row.description}`}
+                  </Text>
+                )}
+              </>
+            }
+            tags={showCategories ? <RowCategories row={row} month={month} /> : undefined}
+            value={
+              <Text className={row.kind !== "move" && row.amount >= 0 ? "positive" : undefined}>
+                {formatCurrency(row.amount)}
+              </Text>
+            }
+            {...preloadOnHover(
+              row.kind === "transaction" ? preloadTransactionModal : preloadTransferModal,
+            )}
+            onClick={() => handleEdit(row)}
+          />
+        ))}
         {extraRows}
       </List>
     </>
