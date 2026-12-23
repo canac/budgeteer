@@ -1,6 +1,7 @@
-import { array, gtValue, minLength, number, object, pipe, string } from "valibot";
+import { array, minLength, object, pipe, string } from "valibot";
 import { find } from "~/lib/collections";
 import { dollarsToPennies } from "~/lib/currencyConversion";
+import { dollars } from "~/lib/schemas";
 
 export interface CategoryAmount {
   categoryId: string;
@@ -18,7 +19,7 @@ export const categorySplitFields = {
   categoryAmounts: array(
     object({
       categoryId: string(),
-      amount: pipe(number(), gtValue(0, "Amount must be greater than zero")),
+      amount: dollars(),
     }),
   ),
 };

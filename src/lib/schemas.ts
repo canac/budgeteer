@@ -1,6 +1,8 @@
 import { parseISO } from "date-fns";
 import {
+  decimal,
   getDotPath,
+  gtValue,
   integer,
   maxValue,
   minValue,
@@ -11,6 +13,7 @@ import {
   safeParseAsync,
   string,
   transform,
+  union,
   type GenericSchema,
   type GenericSchemaAsync,
   type InferInput,
@@ -28,6 +31,16 @@ export function monthDate() {
 /** A whole number of pennies that fits in a Postgres `Int` column. */
 export function pennies() {
   return pipe(number(), integer(), minValue(-(2 ** 31)), maxValue(2 ** 31 - 1));
+}
+
+/**
+ * A positive dollar amount from an Mantine `NumberInput`, which reports string values blur.
+ */
+export function dollars() {
+  return pipe(
+    union([number(), pipe(string(), decimal(), transform(Number))], "Amount is required"),
+    gtValue(0, "Amount must be greater than zero"),
+  );
 }
 
 /** A 1-based pagination page number. */

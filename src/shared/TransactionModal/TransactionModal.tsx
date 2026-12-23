@@ -14,7 +14,7 @@ import {
 import { schemaResolver, useForm } from "@mantine/form";
 import { useState } from "react";
 import { extractErrorMessage } from "src/lib/error";
-import { boolean, check, forward, gtValue, minLength, number, object, pipe, string } from "valibot";
+import { boolean, check, forward, minLength, object, parse, pipe, string } from "valibot";
 import { createTransaction } from "~/functions/createTransaction";
 import { editTransaction } from "~/functions/editTransaction";
 import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
@@ -35,6 +35,7 @@ import { pluck } from "~/lib/collections";
 import { dollarsToPennies, penniesToDollars } from "~/lib/currencyConversion";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { preloadOnHover } from "~/lib/preloadOnHover";
+import { dollars } from "~/lib/schemas";
 import {
   DynamicDeleteTransactionModal,
   preloadDeleteTransactionModal,
@@ -63,14 +64,9 @@ export interface TransactionModalProps {
   readOnlyReason?: string;
 }
 
-const amountSchema = pipe(
-  number("Amount is required"),
-  gtValue(0, "Amount must be greater than zero"),
-);
-
 const formSchema = pipe(
   object({
-    amount: amountSchema,
+    amount: dollars(),
     vendor: pipe(string(), minLength(1, "Vendor is required")),
     description: string(),
     date: string("Date is required"),
@@ -130,6 +126,7 @@ export function TransactionModal({
           categoryAmounts: initialCategoryId ? [{ categoryId: initialCategoryId, amount: 0 }] : [],
         },
     validate: schemaResolver(formSchema, { sync: true }),
+    transformValues: (values) => parse(formSchema, values),
   });
 
   const { selectedCategoryIds, amount, date } = form.getValues();

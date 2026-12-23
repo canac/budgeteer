@@ -15,7 +15,7 @@ import { schemaResolver, useForm } from "@mantine/form";
 import { IconSwitch } from "@tabler/icons-react";
 import { useParams } from "@tanstack/react-router";
 import { endOfMonth, parseISO } from "date-fns";
-import { check, forward, gtValue, number, object, parse, pipe, string } from "valibot";
+import { check, forward, object, parse, pipe, string } from "valibot";
 import type { DeleteTransactionModalProps } from "~/shared/DeleteTransactionModal/DeleteTransactionModal";
 import { createTransfer } from "~/functions/createTransfer";
 import { editTransfer } from "~/functions/editTransfer";
@@ -30,6 +30,7 @@ import { dollarsToPennies, penniesToDollars } from "~/lib/currencyConversion";
 import { formatCurrency, fullDateFormatter } from "~/lib/formatters";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { preloadOnHover } from "~/lib/preloadOnHover";
+import { dollars } from "~/lib/schemas";
 import {
   DynamicDeleteTransactionModal,
   preloadDeleteTransactionModal,
@@ -38,7 +39,7 @@ import { ModalFooter } from "~/shared/ModalFooter/ModalFooter";
 
 const formSchema = pipe(
   object({
-    amount: pipe(number("Amount is required"), gtValue(0, "Amount must be greater than zero")),
+    amount: dollars(),
     sourceCategoryId: string("Source is required"),
     destinationCategoryId: string("Destination is required"),
     description: string(),
