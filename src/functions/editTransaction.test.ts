@@ -5,7 +5,7 @@ import {
   createTransaction as seedTransaction,
 } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Transaction } from "~/prisma/client.ts";
+import type { Transaction } from "~/lib/models.ts";
 import { getPrisma } from "../../test/helpers.ts";
 import { editTransaction } from "./editTransaction.ts";
 
@@ -25,7 +25,7 @@ describe("editTransaction", () => {
       amount: -1000,
       date: "2025-01-15",
       vendor: "Costco",
-      transactionCategories: { create: { amount: -1000, categoryId } },
+      transactionCategories: (split) => split.create({ amount: -1000, categoryId }),
     });
   });
 
@@ -40,17 +40,19 @@ describe("editTransaction", () => {
       },
     });
 
-    const updated = await prisma.transaction.findUniqueOrThrow({ where: { id: tx.id } });
+    const updated = await prisma.orm.public.Transaction.where({ id: tx.id }).firstOrThrow();
     expect(updated).toMatchObject({ amount: -500, vendor: "Walmart", date: "2025-01-20" });
   });
 
   it("adds, updates, and removes categories", async () => {
     const third = await createCategory({ createdMonth: "2025-01" });
     await Promise.all([
-      prisma.transactionCategory.create({
-        data: { amount: -200, categoryId: otherCategoryId, transactionId: tx.id },
+      prisma.orm.public.TransactionCategory.create({
+        amount: -200,
+        categoryId: otherCategoryId,
+        transactionId: tx.id,
       }),
-      prisma.transaction.update({ where: { id: tx.id }, data: { amount: -1200 } }),
+      prisma.orm.public.Transaction.where({ id: tx.id }).updateFirst({ amount: -1200 }),
     ]);
 
     await editTransaction({
@@ -66,10 +68,9 @@ describe("editTransaction", () => {
       },
     });
 
-    const categories = await prisma.transactionCategory.findMany({
-      where: { transactionId: tx.id },
-      orderBy: { amount: "desc" },
-    });
+    const categories = await prisma.orm.public.TransactionCategory.where({ transactionId: tx.id })
+      .orderBy(({ amount }) => amount.desc())
+      .all();
     expect(categories).toMatchObject([
       { categoryId: third.id, amount: -500 },
       { categoryId, amount: -1000 },
@@ -80,8 +81,8 @@ describe("editTransaction", () => {
     const imported = await seedTransaction({
       amount: -1000,
       date: "2025-01-15",
-      externalTransaction: { create: externalTransaction() },
-      transactionCategories: { create: { amount: -1000, categoryId } },
+      externalTransaction: (relation) => relation.create(externalTransaction()),
+      transactionCategories: (split) => split.create({ amount: -1000, categoryId }),
     });
 
     await expect(() =>
@@ -114,8 +115,8 @@ describe("editTransaction", () => {
       amount: -1000,
       date: "2025-01-15",
       vendor: "Old",
-      externalTransaction: { create: externalTransaction() },
-      transactionCategories: { create: { amount: -1000, categoryId } },
+      externalTransaction: (relation) => relation.create(externalTransaction()),
+      transactionCategories: (split) => split.create({ amount: -1000, categoryId }),
     });
 
     await editTransaction({
@@ -128,7 +129,7 @@ describe("editTransaction", () => {
       },
     });
 
-    const updated = await prisma.transaction.findUniqueOrThrow({ where: { id: imported.id } });
+    const updated = await prisma.orm.public.Transaction.where({ id: imported.id }).firstOrThrow();
     expect(updated.vendor).toBe("New");
   });
 

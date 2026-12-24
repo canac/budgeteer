@@ -1,4 +1,5 @@
 import {
+  connect,
   createAmountRule,
   createCategory,
   createExternalAccount,
@@ -14,10 +15,10 @@ import { getUnreviewedTransactions, suggestRule } from "./getUnreviewedTransacti
 
 describe("getUnreviewedTransactions", () => {
   let accountId: string;
-  let account: { connect: { id: string } };
+  let account: ReturnType<typeof connect>;
   beforeEach(async () => {
     accountId = (await createExternalAccount()).id;
-    account = { connect: { id: accountId } };
+    account = connect(accountId);
   });
 
   it("returns unreviewed transactions ordered by date desc with total", async () => {
@@ -41,7 +42,7 @@ describe("getUnreviewedTransactions", () => {
       createExternalTransaction({
         vendor: "Accepted",
         reviewed: true,
-        transaction: { create: transaction() },
+        transaction: (relation) => relation.create(transaction()),
         account,
       }),
     ]);
@@ -59,14 +60,14 @@ describe("getUnreviewedTransactions", () => {
       createExternalTransaction({
         vendor: "AcceptedUnchanged",
         reviewed: true,
-        transaction: { create: transaction() },
+        transaction: (relation) => relation.create(transaction()),
         account,
       }),
       createExternalTransaction({
         vendor: "AcceptedChanged",
         reviewed: true,
         changedAt: new Date(),
-        transaction: { create: transaction() },
+        transaction: (relation) => relation.create(transaction()),
         account,
       }),
     ]);
@@ -97,7 +98,7 @@ describe("getUnreviewedTransactions", () => {
   });
 
   it("filters by external account", async () => {
-    const otherAccount = { connect: { id: (await createExternalAccount()).id } };
+    const otherAccount = connect((await createExternalAccount()).id);
     await Promise.all([
       createExternalTransaction({ vendor: "Mine", account }),
       createExternalTransaction({ vendor: "Theirs", account: otherAccount }),
@@ -110,7 +111,7 @@ describe("getUnreviewedTransactions", () => {
   });
 
   it("counts every view within the account filter", async () => {
-    const otherAccount = { connect: { id: (await createExternalAccount()).id } };
+    const otherAccount = connect((await createExternalAccount()).id);
     await Promise.all([
       createExternalTransaction({ vendor: "Pending1", account }),
       createExternalTransaction({ vendor: "Pending2", account }),
@@ -120,7 +121,7 @@ describe("getUnreviewedTransactions", () => {
         vendor: "AcceptedChanged",
         reviewed: true,
         changedAt: new Date(),
-        transaction: { create: transaction() },
+        transaction: (relation) => relation.create(transaction()),
         account,
       }),
     ]);
@@ -133,7 +134,7 @@ describe("getUnreviewedTransactions", () => {
   });
 
   it("combines the external account filter with the view", async () => {
-    const otherAccount = { connect: { id: (await createExternalAccount()).id } };
+    const otherAccount = connect((await createExternalAccount()).id);
     await Promise.all([
       createExternalTransaction({ vendor: "Pending", account }),
       createExternalTransaction({ vendor: "Dismissed", reviewed: true, account }),
@@ -155,7 +156,10 @@ describe("getUnreviewedTransactions", () => {
     const category = await createCategory({ name: "Shopping" });
     await Promise.all([
       createVendorAlias({ externalVendor: "AMAZON", vendor: "Amazon" }),
-      createVendorRule({ externalVendor: "AMAZON", category: { connect: { id: category.id } } }),
+      createVendorRule({
+        externalVendor: "AMAZON",
+        category: connect(category.id),
+      }),
       createExternalTransaction({ vendor: "AMAZON", amount: -1000, account }),
       createExternalTransaction({ vendor: "UNKNOWN", account }),
     ]);
@@ -178,7 +182,7 @@ describe("getUnreviewedTransactions", () => {
     await Promise.all([
       createVendorRule({
         externalVendor: "TRANSFER TO SAVINGS",
-        category: { connect: { id: category.id } },
+        category: connect(category.id),
       }),
       createExternalTransaction({ vendor: "TRANSFER TO SAVINGS XXXX1111", amount: -500, account }),
     ]);
@@ -263,7 +267,7 @@ describe("getUnreviewedTransactions", () => {
       reviewed: true,
       changedAt: new Date(),
       removedAt: new Date(),
-      transaction: { create: transaction() },
+      transaction: (relation) => relation.create(transaction()),
       account,
     });
 
@@ -284,19 +288,18 @@ describe("getUnreviewedTransactions", () => {
       createVendorAlias({ externalVendor: "COSTCO", vendor: "Costco" }),
       createVendorRule({
         externalVendor: "COSTCO",
-        category: { connect: { id: vendorCategory.id } },
+        category: connect(vendorCategory.id),
       }),
     ]);
     await Promise.all([
       createAmountRule({
         externalVendor: "COSTCO",
         amount: -6000,
-        splits: {
-          create: [
+        splits: (split) =>
+          split.create([
             { categoryId: groceries.id, amount: -5000 },
             { categoryId: snacks.id, amount: -1000 },
-          ],
-        },
+          ]),
       }),
       createExternalTransaction({ vendor: "COSTCO", amount: -6000, account }),
       createExternalTransaction({ vendor: "COSTCO", amount: -2500, account }),

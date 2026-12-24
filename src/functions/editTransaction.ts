@@ -2,6 +2,7 @@ import { mapNotNullish } from "@std/collections";
 import { createServerFn } from "@tanstack/react-start";
 import { objectAsync, pipeAsync, string } from "valibot";
 import { pluck } from "~/lib/collections";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 import { validate } from "~/lib/schemas";
 import { transactionEntries, transactionTotalCheck } from "~/lib/transactionSchema";
@@ -18,10 +19,9 @@ export const editTransaction = createServerFn({ method: "POST" })
     const prisma = getPrisma();
     ensureValid(await validateTransactionDate(attributes.date, pluck(categories, "categoryId")));
 
-    const existing = await prisma.transaction.findUniqueOrThrow({
-      where: { id },
-      include: { transactionCategories: true },
-    });
+    const existing = await prisma.orm.public.Transaction.where({ id })
+      .include("transactionCategories")
+      .firstOrThrow();
 
     if (
       existing.externalId &&
@@ -34,27 +34,23 @@ export const editTransaction = createServerFn({ method: "POST" })
     const existingCategoryIds = new Set(pluck(existingCategories, "categoryId"));
     const newCategories = new Map(categories.map((category) => [category.categoryId, category]));
 
-    return prisma.transaction.update({
-      where: { id },
-      data: {
+    const addedCategories = mapNotNullish(categories, ({ categoryId, amount }) =>
+      existingCategoryIds.has(categoryId) ? null : { categoryId, amount },
+    );
+
+    return orThrow(
+      prisma.orm.public.Transaction.where({ id }).updateFirst({
         ...attributes,
-        transactionCategories: {
-          create: mapNotNullish(categories, ({ categoryId, amount }) =>
-            existingCategoryIds.has(categoryId) ? null : { categoryId, amount },
-          ),
-          update: mapNotNullish(existingCategories, (category) => {
+        transactionCategories: (split) => [
+          ...existingCategories.map((category) => {
+            const existingSplit = split.where({ id: category.id });
             const newCategory = newCategories.get(category.categoryId);
-            return (
-              newCategory && {
-                where: { id: category.id },
-                data: { amount: newCategory.amount },
-              }
-            );
+            return newCategory
+              ? existingSplit.updateFirst({ amount: newCategory.amount })
+              : existingSplit.deleteFirst();
           }),
-          delete: mapNotNullish(existingCategories, (category) =>
-            newCategories.has(category.categoryId) ? null : { id: category.id },
-          ),
-        },
-      },
-    });
+          ...(addedCategories.length > 0 ? [split.create(addedCategories)] : []),
+        ],
+      }),
+    );
   });

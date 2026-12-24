@@ -1,5 +1,6 @@
 import { parseISO } from "date-fns";
-import type { ExternalAccount, ExternalConnection } from "~/prisma/client";
+import type { ExternalAccount, ExternalConnection } from "~/lib/models";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 import type { PlaidSyncPage, PlaidTransaction } from "./types";
 import { find, pluck } from "../collections";
@@ -17,10 +18,10 @@ type ConnectionWithAccounts = ExternalConnection & { accounts: ExternalAccount[]
  * Find the start date of the oldest budget.
  **/
 async function getOldestBudgetDate(): Promise<Date> {
-  const oldestBudget = await getPrisma().budget.findFirstOrThrow({
-    select: { month: true },
-    orderBy: { month: "asc" },
-  });
+  const oldestBudget = await getPrisma()
+    .orm.public.Budget.select("month")
+    .orderBy(({ month }) => month.asc())
+    .firstOrThrow();
   return parseISO(oldestBudget.month);
 }
 
@@ -50,16 +51,16 @@ export async function refreshAccounts(
   connection: ConnectionWithAccounts,
 ): Promise<ExternalAccount[]> {
   const remote = await client.getAccounts(connection.accessToken);
-  const created = await getPrisma().externalAccount.createManyAndReturn({
-    data: remote.map((account) => ({
+  const created = await getPrisma().orm.public.ExternalAccount.createAll(
+    remote.map((account) => ({
       id: account.account_id,
       name: account.name,
       institution: connection.institution,
       creditCard: account.type === "credit",
       connectionId: connection.id,
     })),
-    skipDuplicates: true,
-  });
+    { onConflict: "skip" },
+  );
   return [...connection.accounts, ...created];
 }
 
@@ -72,33 +73,32 @@ async function applyAdded(
   const toInsert = added.filter(
     (tx) => !tx.pending && enabledAccountIds.has(tx.account_id) && extractDate(tx) >= oldestIso,
   );
-  const { count } = await prisma.externalTransaction.createMany({
-    data: toInsert.map((tx) => ({
+  const count = await prisma.orm.public.ExternalTransaction.createAndCount(
+    toInsert.map((tx) => ({
       id: tx.transaction_id,
       amount: extractAmount(tx),
       date: extractDate(tx),
       vendor: extractVendor(tx),
       accountId: tx.account_id,
     })),
-    skipDuplicates: true,
-  });
+    { onConflict: "skip" },
+  );
   // Clear un-removed transactions
-  await prisma.externalTransaction.updateMany({
-    where: {
-      id: { in: pluck(toInsert, "transaction_id") },
-      removedAt: { not: null },
-    },
-    data: { removedAt: null },
-  });
+  await prisma.orm.public.ExternalTransaction.where(({ id }) =>
+    id.in(pluck(toInsert, "transaction_id")),
+  )
+    .where(({ removedAt }) => removedAt.isNotNull())
+    .updateAll({ removedAt: null });
   return count;
 }
 
 async function applyModified(modified: PlaidTransaction[]): Promise<void> {
   const prisma = getPrisma();
-  const existingTransactions = await prisma.externalTransaction.findMany({
-    where: { id: { in: pluck(modified, "transaction_id") } },
-    include: { transaction: true },
-  });
+  const existingTransactions = await prisma.orm.public.ExternalTransaction.where(({ id }) =>
+    id.in(pluck(modified, "transaction_id")),
+  )
+    .include("transaction")
+    .all();
 
   await Promise.all(
     modified.map(async (tx) => {
@@ -112,37 +112,37 @@ async function applyModified(modified: PlaidTransaction[]): Promise<void> {
       // Flag accepted transactions as modified when the amount changes
       const modified = existing.transaction !== null && amount !== existing.amount;
       const moved = existing.transaction !== null && date !== existing.date;
-      await prisma.externalTransaction.update({
-        where: { id: tx.transaction_id },
-        data: {
+      await orThrow(
+        prisma.orm.public.ExternalTransaction.where({ id: tx.transaction_id }).updateFirst({
           amount,
           date,
           vendor: extractVendor(tx),
           ...(modified ? { changedAt: new Date() } : {}),
-          ...(moved ? { transaction: { update: { date } } } : {}),
-        },
-      });
+          transaction: (transaction) => (moved ? transaction.updateFirst({ date }) : []),
+        }),
+      );
     }),
   );
 }
 
 async function applyRemoved(removed: { transaction_id: string }[]): Promise<void> {
   const prisma = getPrisma();
-  const existingTransactions = await prisma.externalTransaction.findMany({
-    where: { id: { in: pluck(removed, "transaction_id") }, removedAt: null },
-    include: { transaction: true },
-  });
+  const existingTransactions = await prisma.orm.public.ExternalTransaction.where({
+    removedAt: null,
+  })
+    .where(({ id }) => id.in(pluck(removed, "transaction_id")))
+    .include("transaction")
+    .all();
 
   await Promise.all(
     existingTransactions.map((existing) =>
-      prisma.externalTransaction.update({
-        where: { id: existing.id },
-        data: {
+      orThrow(
+        prisma.orm.public.ExternalTransaction.where({ id: existing.id }).updateFirst({
           removedAt: new Date(),
           // Flag accepted transactions as changed so the removal surfaces for review
           ...(existing.transaction ? { changedAt: new Date() } : {}),
-        },
-      }),
+        }),
+      ),
     ),
   );
 }
@@ -171,28 +171,29 @@ export async function syncConnection(connection: ConnectionWithAccounts): Promis
 
       cursor = page.next_cursor;
       hasMore = page.has_more;
-      await prisma.externalConnection.update({
-        where: { id: connection.id },
-        data: { cursor },
-      });
+      await orThrow(
+        prisma.orm.public.ExternalConnection.where({ id: connection.id }).updateFirst({ cursor }),
+      );
     }
     /* oxlint-enable no-await-in-loop */
 
     // A successful sync clears any previous reauthenticate flag
-    await prisma.externalConnection.update({
-      where: { id: connection.id },
-      data: { loginRequired: false },
-    });
+    await orThrow(
+      prisma.orm.public.ExternalConnection.where({ id: connection.id }).updateFirst({
+        loginRequired: false,
+      }),
+    );
 
     return { imported };
   } catch (error) {
     // The item's credentials expired (OAuth reauthenticate needed). Flag it so the UI
     // can prompt a reconnect.
     if (error instanceof PlaidError && error.errorCode === "ITEM_LOGIN_REQUIRED") {
-      await prisma.externalConnection.update({
-        where: { id: connection.id },
-        data: { loginRequired: true },
-      });
+      await orThrow(
+        prisma.orm.public.ExternalConnection.where({ id: connection.id }).updateFirst({
+          loginRequired: true,
+        }),
+      );
       return { imported: 0 };
     }
     throw error;

@@ -11,9 +11,9 @@ describe("markConnectionReconnected", () => {
 
     await markConnectionReconnected({ data: { connectionId: connection.id } });
 
-    const updated = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-    });
+    const updated = await prisma.orm.public.ExternalConnection.where({
+      id: connection.id,
+    }).firstOrThrow();
     expect(updated.loginRequired).toBe(false);
   });
 });

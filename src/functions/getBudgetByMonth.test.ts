@@ -1,6 +1,6 @@
-import { createBudget, createBudgetCategory, createCategory } from "test/mocks.ts";
+import { connect, createBudget, createBudgetCategory, createCategory } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Budget, Category } from "~/prisma/client.ts";
+import type { Budget, Category } from "~/lib/models.ts";
 import { find, pluck } from "~/lib/collections.ts";
 import { createTransfer } from "./createTransfer.ts";
 import { getBudgetByMonth } from "./getBudgetByMonth.ts";
@@ -30,8 +30,8 @@ describe("getBudgetByMonth", () => {
         [source, fund, regular].map((category) =>
           createBudgetCategory({
             budgetedAmount: category.id === sourceId && budget.id === march.id ? 1000 : 0,
-            category: { connect: { id: category.id } },
-            budget: { connect: { id: budget.id } },
+            category: connect(category.id),
+            budget: connect(budget.id),
           }),
         ),
       ),
@@ -81,8 +81,8 @@ describe("getBudgetByMonth", () => {
     const createIn = async (budget: Budget, fields: Partial<Category>) => {
       const category = await createCategory({ createdMonth: budget.month, ...fields });
       await createBudgetCategory({
-        category: { connect: { id: category.id } },
-        budget: { connect: { id: budget.id } },
+        category: connect(category.id),
+        budget: connect(budget.id),
       });
       return category;
     };
@@ -100,5 +100,22 @@ describe("getBudgetByMonth", () => {
     expect(ids).not.toContain(marchOnlyRegular.id);
     expect(ids).not.toContain(newFund.id);
     expect(find(leftoversDestinations, "id", newRegular.id)?.balance).toBeNull();
+  });
+
+  it("copies the previous budget into a new month", async () => {
+    const budget = await getBudgetByMonth({ data: { month: "2025-05" } });
+
+    expect(budget).toMatchObject({ month: "2025-05" });
+    expect(pluck(budget.budgetCategories, "categoryId").toSorted()).toEqual(
+      [sourceId, fundId, regularId].toSorted(),
+    );
+  });
+
+  it("copies a previous budget without categories", async () => {
+    await createBudget({ month: "2025-06" });
+
+    const budget = await getBudgetByMonth({ data: { month: "2025-07" } });
+
+    expect(budget).toMatchObject({ month: "2025-07", budgetCategories: [] });
   });
 });

@@ -1,14 +1,15 @@
+import { or } from "@prisma/orm-postgres/orm-client";
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth, startOfMonth } from "date-fns";
 import { object, string } from "valibot";
 import {
   adjustmentRow,
-  moveRowInclude,
   moveShareRow,
   newestFirst,
   transactionRow,
-  transactionRowInclude,
+  withMoveLines,
+  withSplits,
 } from "~/lib/activityRows";
 import { calculateCategoryBalance, calculateCategoryStartingBalance } from "~/lib/calculateBalance";
 import { find } from "~/lib/collections";
@@ -27,46 +28,35 @@ export const getBudgetCategory = createServerFn()
   .handler(async ({ data: { month, categoryId } }) => {
     const prisma = getPrisma();
     const monthString = toISOMonthString(month);
-    const category = await prisma.category.findUnique({
-      where: {
-        id: categoryId,
-        OR: [{ deletedMonth: null }, { deletedMonth: { gt: monthString } }],
-      },
-      include: {
-        budgetCategories: {
-          where: {
-            budget: { month: monthString },
-          },
-          include: {
-            budget: true,
-          },
-        },
-      },
-    });
+    const category = await prisma.orm.public.Category.where({ id: categoryId })
+      .where((category) =>
+        or(category.deletedMonth.isNull(), category.deletedMonth.gt(monthString)),
+      )
+      .include("budgetCategories", (budgetCategories) =>
+        budgetCategories
+          .where((budgetCategory) => budgetCategory.budget.some({ month: monthString }))
+          .include("budget"),
+      )
+      .first();
     const budgetCategory = category?.budgetCategories[0];
     if (!budgetCategory) {
       throw notFound();
     }
 
     const [transactions, moves, adjustments] = await Promise.all([
-      prisma.transaction.findMany({
-        where: {
-          date: {
-            gte: toISODateString(startOfMonth(month)),
-            lte: toISODateString(endOfMonth(month)),
-          },
-          transactionCategories: { some: { categoryId } },
-        },
-        include: transactionRowInclude,
-      }),
-      prisma.move.findMany({
-        where: { lines: { some: { categoryId, month: monthString } } },
-        include: moveRowInclude,
-      }),
-      prisma.balanceAdjustment.findMany({
-        where: { categoryId, month: monthString },
-        include: { category: true },
-      }),
+      prisma.orm.public.Transaction.where((transaction) =>
+        transaction.date.gte(toISODateString(startOfMonth(month))),
+      )
+        .where((transaction) => transaction.date.lte(toISODateString(endOfMonth(month))))
+        .where((transaction) => transaction.transactionCategories.some({ categoryId }))
+        .with(withSplits)
+        .all(),
+      prisma.orm.public.Move.where((move) => move.lines.some({ categoryId, month: monthString }))
+        .with(withMoveLines)
+        .all(),
+      prisma.orm.public.BalanceAdjustment.where({ categoryId, month: monthString })
+        .include("category")
+        .all(),
     ]);
     const rows = [
       ...transactions.map((transaction) =>

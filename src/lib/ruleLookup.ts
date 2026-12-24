@@ -29,8 +29,6 @@ export interface VendorRules {
   amountRules: AmountRule[];
 }
 
-const categorySelect = { select: { id: true, name: true } } as const;
-
 function toOutcome<Split>(splits: Split[]): RuleOutcome<Split> {
   // No splits dismisses
   return splits.length > 0 ? { type: "categorize", splits } : { type: "dismiss" };
@@ -39,23 +37,30 @@ function toOutcome<Split>(splits: Split[]): RuleOutcome<Split> {
 /** Stored rules keyed by bank vendor, for `externalVendors` or for every vendor when omitted */
 export async function loadRules(externalVendors?: string[]): Promise<Map<string, VendorRules>> {
   const prisma = getPrisma();
-  const where = externalVendors && { externalVendor: { in: externalVendors } };
   const [aliases, vendorRules, amountRules] = await Promise.all([
-    prisma.vendorAlias.findMany({ where }),
-    prisma.vendorRule.findMany({ where, include: { category: categorySelect } }),
-    prisma.amountRule.findMany({
-      where,
-      orderBy: { amount: "asc" },
-      select: {
-        id: true,
-        externalVendor: true,
-        amount: true,
-        splits: {
-          orderBy: { category: { name: "asc" } },
-          select: { amount: true, category: categorySelect },
-        },
-      },
-    }),
+    prisma.orm.public.VendorAlias.with(
+      (query) =>
+        externalVendors && query.where(({ externalVendor }) => externalVendor.in(externalVendors)),
+    ).all(),
+    prisma.orm.public.VendorRule.with(
+      (query) =>
+        externalVendors && query.where(({ externalVendor }) => externalVendor.in(externalVendors)),
+    )
+      .include("category", (category) => category.select("id", "name"))
+      .all(),
+    prisma.orm.public.AmountRule.with(
+      (query) =>
+        externalVendors && query.where(({ externalVendor }) => externalVendor.in(externalVendors)),
+    )
+      .select("id", "externalVendor", "amount")
+      .include("splits", (splits) =>
+        splits
+          .select("amount")
+          .include("category")
+          .orderBy(({ category }) => category.name.asc()),
+      )
+      .orderBy(({ amount }) => amount.asc())
+      .all(),
   ]);
 
   const rules = new Map<string, VendorRules>();
@@ -74,7 +79,13 @@ export async function loadRules(externalVendors?: string[]): Promise<Map<string,
     getVendor(externalVendor).vendorRule = toOutcome(category ? [{ category }] : []);
   }
   for (const { id, externalVendor, amount, splits } of amountRules) {
-    getVendor(externalVendor).amountRules.push({ id, amount, outcome: toOutcome(splits) });
+    const outcome = toOutcome(
+      splits.map((split) => ({
+        amount: split.amount,
+        category: { id: split.category.id, name: split.category.name },
+      })),
+    );
+    getVendor(externalVendor).amountRules.push({ id, amount, outcome });
   }
   return rules;
 }

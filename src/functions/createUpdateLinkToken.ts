@@ -11,8 +11,8 @@ const inputSchema = object({
 export const createUpdateLinkToken = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { connectionId } }) => {
-    const connection = await getPrisma().externalConnection.findUniqueOrThrow({
-      where: { id: connectionId },
-    });
+    const connection = await getPrisma()
+      .orm.public.ExternalConnection.where({ id: connectionId })
+      .firstOrThrow();
     return new PlaidClient().createLinkToken(connection.accessToken);
   });

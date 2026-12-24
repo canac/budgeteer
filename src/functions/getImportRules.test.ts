@@ -1,5 +1,6 @@
 import { pluck } from "src/lib/collections.ts";
 import {
+  connect,
   createAmountRule,
   createCategory,
   createVendorAlias,
@@ -22,7 +23,10 @@ describe("getImportRules", () => {
     const category = await createCategory({ name: "Gas" });
     await Promise.all([
       createVendorAlias({ externalVendor: "COSTCO", vendor: "Costco" }),
-      createVendorRule({ externalVendor: "COSTCO", category: { connect: { id: category.id } } }),
+      createVendorRule({
+        externalVendor: "COSTCO",
+        category: connect(category.id),
+      }),
       createAmountRule({ externalVendor: "COSTCO", amount: -6000 }),
     ]);
 
@@ -58,7 +62,7 @@ describe("getImportRules", () => {
       createAmountRule({
         externalVendor: "COSTCO",
         amount: -2500,
-        splits: { create: [{ categoryId: category.id, amount: -2500 }] },
+        splits: (split) => split.create([{ categoryId: category.id, amount: -2500 }]),
       }),
       createAmountRule({ externalVendor: "COSTCO", amount: -6000 }),
     ]);
@@ -81,12 +85,11 @@ describe("getImportRules", () => {
     await createAmountRule({
       externalVendor: "COSTCO",
       amount: -6000,
-      splits: {
-        create: [
+      splits: (split) =>
+        split.create([
           { categoryId: snacks.id, amount: -1000 },
           { categoryId: groceries.id, amount: -5000 },
-        ],
-      },
+        ]),
     });
 
     const [group] = await getImportRules();
@@ -99,7 +102,7 @@ describe("getImportRules", () => {
     const category = await createCategory({ name: "Gas" });
     await createVendorRule({
       externalVendor: "COSTCO",
-      category: { connect: { id: category.id } },
+      category: connect(category.id),
     });
 
     const [group] = await getImportRules();

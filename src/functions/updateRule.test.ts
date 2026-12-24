@@ -1,4 +1,5 @@
 import {
+  connect,
   createAmountRule,
   createAmountRuleSplit,
   createCategory,
@@ -13,8 +14,8 @@ describe("updateRule", () => {
   const prisma = getPrisma();
   const externalVendor = "CHIPOTLE 1234";
 
-  const alias = () => prisma.vendorAlias.findUnique({ where: { externalVendor } });
-  const vendorRule = () => prisma.vendorRule.findUnique({ where: { externalVendor } });
+  const alias = () => prisma.orm.public.VendorAlias.where({ externalVendor }).first();
+  const vendorRule = () => prisma.orm.public.VendorRule.where({ externalVendor }).first();
 
   let dining = "";
   let fun = "";
@@ -45,7 +46,10 @@ describe("updateRule", () => {
 
     it("deletes the outcome for a rename-only rule, keeping the alias", async () => {
       await createVendorAlias({ externalVendor, vendor: "Chipotle" });
-      await createVendorRule({ externalVendor, category: { connect: { id: dining } } });
+      await createVendorRule({
+        externalVendor,
+        category: connect(dining),
+      });
 
       await updateRule({
         data: { scope: "vendor", externalVendor, vendor: "Chipotle", outcome: { type: "none" } },
@@ -56,7 +60,10 @@ describe("updateRule", () => {
     });
 
     it("clears the category when the rule starts dismissing", async () => {
-      await createVendorRule({ externalVendor, category: { connect: { id: dining } } });
+      await createVendorRule({
+        externalVendor,
+        category: connect(dining),
+      });
 
       await updateRule({
         data: { scope: "vendor", externalVendor, vendor: null, outcome: { type: "dismiss" } },
@@ -125,7 +132,7 @@ describe("updateRule", () => {
         data: { scope: "vendor", externalVendor, vendor: null, outcome: { type: "dismiss" } },
       });
 
-      expect(await prisma.amountRule.count({ where: { externalVendor } })).toBe(1);
+      expect(await prisma.orm.public.AmountRule.where({ externalVendor }).all()).toHaveLength(1);
     });
 
     it("rejects a payload that both dismisses and categorizes", async () => {
@@ -151,8 +158,8 @@ describe("updateRule", () => {
       await Promise.all(
         splits.map(({ categoryId, amount }) =>
           createAmountRuleSplit({
-            amountRule: { connect: { id: rule.id } },
-            category: { connect: { id: categoryId } },
+            amountRule: connect(rule.id),
+            category: connect(categoryId),
             amount: amount ?? -1245,
           }),
         ),
@@ -161,7 +168,9 @@ describe("updateRule", () => {
     };
 
     const splitsOf = (id: string) =>
-      prisma.amountRuleSplit.findMany({ where: { amountRuleId: id }, orderBy: { amount: "asc" } });
+      prisma.orm.public.AmountRuleSplit.where({ amountRuleId: id })
+        .orderBy(({ amount }) => amount.asc())
+        .all();
 
     it("replaces a multi-category split with the single category chosen", async () => {
       const rule = await amountRuleWith([

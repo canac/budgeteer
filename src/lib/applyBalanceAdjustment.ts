@@ -1,4 +1,5 @@
 import { toISOMonthString } from "~/lib/iso";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 
 /** Adds `amount` to the category's one adjustment for the month, removing it once it nets to zero */
@@ -16,14 +17,15 @@ export async function applyBalanceAdjustment({
   }
 
   const key = { categoryId, month: toISOMonthString(month) };
-  await getPrisma().$transaction(async (tx) => {
-    const adjustment = await tx.balanceAdjustment.upsert({
-      where: { categoryId_month: key },
-      create: { ...key, amount },
-      update: { amount: { increment: amount } },
+  await getPrisma().transaction(async (tx) => {
+    // Locks the row so concurrent calls add up
+    const adjustment = await tx.orm.public.BalanceAdjustment.upsert({
+      create: { ...key, amount: 0 },
+      update: { updatedAt: new Date() },
+      conflictOn: ["categoryId", "month"],
     });
-    if (adjustment.amount === 0) {
-      await tx.balanceAdjustment.delete({ where: { id: adjustment.id } });
-    }
+    const row = tx.orm.public.BalanceAdjustment.where({ id: adjustment.id });
+    const total = adjustment.amount + amount;
+    await orThrow(total === 0 ? row.deleteFirst() : row.updateFirst({ amount: total }));
   });
 }

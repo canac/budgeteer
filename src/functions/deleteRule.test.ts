@@ -1,4 +1,5 @@
 import {
+  connect,
   createAmountRule,
   createAmountRuleSplit,
   createCategory,
@@ -21,16 +22,18 @@ describe("deleteRule", () => {
       createVendorRule({ externalVendor }),
     ]);
     await createAmountRuleSplit({
-      amountRule: { connect: { id: amountRule.id } },
-      category: { connect: { id: category.id } },
+      amountRule: connect(amountRule.id),
+      category: connect(category.id),
     });
 
     await deleteRule({ data: { scope: "amount", id: amountRule.id } });
 
-    expect(await prisma.amountRule.count({ where: { externalVendor } })).toBe(0);
-    expect(await prisma.amountRuleSplit.count({ where: { amountRuleId: amountRule.id } })).toBe(0);
-    expect(await prisma.vendorAlias.findUnique({ where: { externalVendor } })).not.toBeNull();
-    expect(await prisma.vendorRule.findUnique({ where: { externalVendor } })).not.toBeNull();
+    expect(await prisma.orm.public.AmountRule.where({ externalVendor }).all()).toHaveLength(0);
+    expect(
+      await prisma.orm.public.AmountRuleSplit.where({ amountRuleId: amountRule.id }).all(),
+    ).toHaveLength(0);
+    expect(await prisma.orm.public.VendorAlias.where({ externalVendor }).first()).not.toBeNull();
+    expect(await prisma.orm.public.VendorRule.where({ externalVendor }).first()).not.toBeNull();
   });
 
   it("keeps the vendor's other amount rules", async () => {
@@ -41,7 +44,7 @@ describe("deleteRule", () => {
 
     await deleteRule({ data: { scope: "amount", id: target.id } });
 
-    const remaining = await prisma.amountRule.findMany({ where: { externalVendor } });
+    const remaining = await prisma.orm.public.AmountRule.where({ externalVendor }).all();
     expect(remaining.map(({ amount }) => amount)).toEqual([-4000]);
   });
 
@@ -55,9 +58,9 @@ describe("deleteRule", () => {
 
     await deleteRule({ data: { scope: "vendor", externalVendor } });
 
-    expect(await prisma.vendorAlias.findUnique({ where: { externalVendor } })).toBeNull();
-    expect(await prisma.vendorRule.findUnique({ where: { externalVendor } })).toBeNull();
-    expect(await prisma.amountRule.count({ where: { externalVendor } })).toBe(0);
+    expect(await prisma.orm.public.VendorAlias.where({ externalVendor }).first()).toBeNull();
+    expect(await prisma.orm.public.VendorRule.where({ externalVendor }).first()).toBeNull();
+    expect(await prisma.orm.public.AmountRule.where({ externalVendor }).all()).toHaveLength(0);
   });
 
   it("leaves other vendors alone", async () => {
@@ -68,6 +71,6 @@ describe("deleteRule", () => {
 
     await deleteRule({ data: { scope: "vendor", externalVendor } });
 
-    expect(await prisma.vendorAlias.count()).toBe(1);
+    expect(await prisma.orm.public.VendorAlias.all()).toHaveLength(1);
   });
 });

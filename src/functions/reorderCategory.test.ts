@@ -1,3 +1,4 @@
+import { or } from "@prisma/orm-postgres/orm-client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { pluck } from "~/lib/collections.ts";
 import { getPrisma } from "../../test/helpers.ts";
@@ -9,31 +10,28 @@ describe("reorderCategory", () => {
 
   describe("successful creation", () => {
     const getCategory = async (name: string) => {
-      const category = await prisma.category.findFirstOrThrow({ where: { name } });
+      const category = await prisma.orm.public.Category.where({ name }).firstOrThrow();
       return category.id;
     };
 
     const getNames = async () => {
-      const categories = await prisma.category.findMany({
-        where: {
-          createdMonth: { lte: month },
-          OR: [{ deletedMonth: null }, { deletedMonth: { gt: month } }],
-        },
-        orderBy: { sortOrder: "asc" },
-      });
+      const categories = await prisma.orm.public.Category.where(({ createdMonth }) =>
+        createdMonth.lte(month),
+      )
+        .where(({ deletedMonth }) => or(deletedMonth.isNull(), deletedMonth.gt(month)))
+        .orderBy(({ sortOrder }) => sortOrder.asc())
+        .all();
       return pluck(categories, "name");
     };
 
     beforeEach(async () => {
-      await prisma.category.createMany({
-        data: [
-          { name: "Category 1", createdMonth: month, sortOrder: 1 },
-          { name: "Category 2", createdMonth: month, sortOrder: 2 },
-          { name: "Category 3", createdMonth: month, sortOrder: 3 },
-          { name: "Category 4", createdMonth: month, sortOrder: 4 },
-          { name: "Category 5", createdMonth: month, sortOrder: 5 },
-        ],
-      });
+      await prisma.orm.public.Category.createAll([
+        { name: "Category 1", createdMonth: month, sortOrder: 1 },
+        { name: "Category 2", createdMonth: month, sortOrder: 2 },
+        { name: "Category 3", createdMonth: month, sortOrder: 3 },
+        { name: "Category 4", createdMonth: month, sortOrder: 4 },
+        { name: "Category 5", createdMonth: month, sortOrder: 5 },
+      ]);
     });
 
     it("moves a category backwards", async () => {
@@ -113,12 +111,10 @@ describe("reorderCategory", () => {
     });
 
     it("ignores categories from other months", async () => {
-      await prisma.category.createMany({
-        data: [
-          { name: "Category 4a", createdMonth: "2025-02", sortOrder: 4.1 },
-          { name: "Category 4b", createdMonth: "2024-01", deletedMonth: month, sortOrder: 4.2 },
-        ],
-      });
+      await prisma.orm.public.Category.createAll([
+        { name: "Category 4a", createdMonth: "2025-02", sortOrder: 4.1 },
+        { name: "Category 4b", createdMonth: "2024-01", deletedMonth: month, sortOrder: 4.2 },
+      ]);
 
       await reorderCategory({
         data: {

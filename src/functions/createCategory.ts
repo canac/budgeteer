@@ -15,25 +15,17 @@ export const createCategory = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { month, name, budgetedAmount, accumulating, flexible } }) => {
     const prisma = getPrisma();
-    const budget = await prisma.budget.findFirstOrThrow({
-      where: { month },
-    });
-    const lastCategory = await prisma.category.findFirst({
-      orderBy: { sortOrder: "desc" },
-    });
-    return prisma.category.create({
-      data: {
-        name,
-        accumulating,
-        flexible,
-        createdMonth: month,
-        sortOrder: (lastCategory?.sortOrder ?? 0) + 1,
-        budgetCategories: {
-          create: {
-            budgetId: budget.id,
-            budgetedAmount,
-          },
-        },
-      },
+    const budget = await prisma.orm.public.Budget.where({ month }).firstOrThrow();
+    const lastCategory = await prisma.orm.public.Category.orderBy((category) =>
+      category.sortOrder.desc(),
+    ).first();
+    return prisma.orm.public.Category.create({
+      name,
+      accumulating,
+      flexible,
+      createdMonth: month,
+      sortOrder: (lastCategory?.sortOrder ?? 0) + 1,
+      budgetCategories: (budgetCategory) =>
+        budgetCategory.create({ budgetId: budget.id, budgetedAmount }),
     });
   });

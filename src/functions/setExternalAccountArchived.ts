@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { boolean, minLength, object, pipe, string } from "valibot";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 import { validate } from "~/lib/schemas";
 
@@ -11,8 +12,9 @@ const inputSchema = object({
 export const setExternalAccountArchived = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(({ data: { id, archived } }) =>
-    getPrisma().externalAccount.update({
-      where: { id },
-      data: archived ? { archived, enabled: false } : { archived },
-    }),
+    orThrow(
+      getPrisma()
+        .orm.public.ExternalAccount.where({ id })
+        .updateFirst(archived ? { archived, enabled: false } : { archived }),
+    ),
   );

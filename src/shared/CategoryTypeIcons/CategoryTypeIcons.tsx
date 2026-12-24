@@ -1,6 +1,6 @@
 import { Group, Tooltip } from "@mantine/core";
 import { IconPigMoney, IconWallet } from "@tabler/icons-react";
-import type { Category } from "~/prisma/client";
+import type { Category } from "~/lib/models";
 
 interface CategoryTypeIconsProps {
   className?: string;

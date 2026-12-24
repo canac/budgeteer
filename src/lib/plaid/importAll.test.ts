@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createExternalAccount, createExternalConnection } from "../../../test/mocks.ts";
+import { connect, createExternalAccount, createExternalConnection } from "../../../test/mocks.ts";
 import { importAllTransactions } from "./importAll.ts";
 import * as sync from "./sync.ts";
 
@@ -36,8 +36,14 @@ describe("importAllTransactions", () => {
   it("skips connections where every account is disabled", async () => {
     const connection = await createExternalConnection();
     await Promise.all([
-      createExternalAccount({ connection: { connect: { id: connection.id } }, enabled: false }),
-      createExternalAccount({ connection: { connect: { id: connection.id } }, enabled: false }),
+      createExternalAccount({
+        connection: connect(connection.id),
+        enabled: false,
+      }),
+      createExternalAccount({
+        connection: connect(connection.id),
+        enabled: false,
+      }),
     ]);
 
     expect(await importAllTransactions()).toEqual({ imported: 0, failed: 0 });

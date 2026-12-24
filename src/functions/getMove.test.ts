@@ -11,12 +11,11 @@ describe("getMove", () => {
     const [source, destination] = await Promise.all([createCategory(), createCategory()]);
     const { id } = await createMove({
       leftoversMonth,
-      lines: {
-        create: [
+      lines: (line) =>
+        line.create([
           { categoryId: source.id, month: "2025-01", amount: -500 },
           { categoryId: destination.id, month: "2025-01", amount: 500, destination: true },
-        ],
-      },
+        ]),
     });
 
     expect(await getMove({ data: { id } })).toMatchObject({

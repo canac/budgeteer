@@ -16,8 +16,7 @@ export const exchangePublicToken = createServerFn({ method: "POST" })
     const client = new PlaidClient();
     const { accessToken, itemId } = await client.exchangePublicToken(publicToken);
 
-    const connection = await getPrisma().externalConnection.upsert({
-      where: { id: itemId },
+    const connection = await getPrisma().orm.public.ExternalConnection.upsert({
       create: { id: itemId, accessToken, institution },
       update: { accessToken, institution, loginRequired: false },
     });

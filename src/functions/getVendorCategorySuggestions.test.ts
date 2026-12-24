@@ -1,4 +1,4 @@
-import { createCategory, createTransaction } from "test/mocks.ts";
+import { connect, createCategory, createTransaction } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getVendorCategorySuggestions } from "./getVendorCategorySuggestions.ts";
 
@@ -26,12 +26,13 @@ describe("getVendorCategorySuggestions", () => {
       vendor,
       date,
       amount: -1000 * categoryIds.length,
-      transactionCategories: {
-        create: categoryIds.map((categoryId) => ({
-          amount: -1000,
-          category: { connect: { id: categoryId } },
-        })),
-      },
+      transactionCategories: (split) =>
+        split.create(
+          categoryIds.map((categoryId) => ({
+            amount: -1000,
+            category: connect(categoryId),
+          })),
+        ),
     });
 
   it("returns the newest distinct categories, newest first", async () => {

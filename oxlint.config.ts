@@ -3,10 +3,9 @@ import { defineConfig } from "oxlint";
 
 export default defineConfig({
   extends: [base],
-  ignorePatterns: ["src/routeTree.gen.ts"],
+  ignorePatterns: ["migrations/", "src/prisma/contract.d.ts", "src/routeTree.gen.ts"],
   plugins: ["react", "vitest"],
   rules: {
-    "no-underscore-dangle": ["error", { allow: ["_sum"] }],
     "oxc/no-map-spread": "off",
     "react/todo": "error",
     "typescript/only-throw-error": [

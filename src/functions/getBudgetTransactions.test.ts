@@ -1,4 +1,5 @@
 import {
+  connect,
   createBalanceAdjustment,
   createCategory,
   createMove,
@@ -13,12 +14,11 @@ describe("getBudgetTransactions", () => {
     const [leftovers] = await Promise.all([
       createMove({
         leftoversMonth: "2025-03",
-        lines: {
-          create: [
+        lines: (line) =>
+          line.create([
             { categoryId: source.id, month: "2025-03", amount: -400 },
             { categoryId: destination.id, month: "2025-04", amount: 400, destination: true },
-          ],
-        },
+          ]),
       }),
       createTransaction({ vendor: "March", date: "2025-03-10" }),
       createTransaction({ vendor: "April", date: "2025-04-10" }),
@@ -49,7 +49,7 @@ describe("getBudgetTransactions", () => {
   it("leaves out balance adjustments", async () => {
     const fund = await createCategory({ accumulating: true });
     await createBalanceAdjustment({
-      category: { connect: { id: fund.id } },
+      category: connect(fund.id),
       month: "2025-03",
     });
 

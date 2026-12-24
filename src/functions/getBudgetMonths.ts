@@ -5,12 +5,10 @@ import { toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
 
 export const getBudgetMonths = createServerFn().handler(async () => {
-  const oldestBudget = await getPrisma().budget.findFirst({
-    select: {
-      month: true,
-    },
-    orderBy: { month: "asc" },
-  });
+  const oldestBudget = await getPrisma()
+    .orm.public.Budget.select("month")
+    .orderBy((budget) => budget.month.asc())
+    .first();
   const currentMonth = startOfMonth(new Date());
   const monthSpan = oldestBudget
     ? differenceInMonths(currentMonth, parseISO(oldestBudget.month))

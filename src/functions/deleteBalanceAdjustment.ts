@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { object, string } from "valibot";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 import { validate } from "~/lib/schemas";
 
@@ -10,5 +11,5 @@ const inputSchema = object({
 export const deleteBalanceAdjustment = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { id } }) => {
-    await getPrisma().balanceAdjustment.delete({ where: { id } });
+    await orThrow(getPrisma().orm.public.BalanceAdjustment.where({ id }).deleteFirst());
   });

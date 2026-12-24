@@ -5,6 +5,7 @@ import { find } from "~/lib/collections";
 import { toISOMonthString } from "~/lib/iso";
 import { getLeftoversDestinations, leftoversArrivalMonth } from "~/lib/leftoversDestination";
 import { createMove, updateMove } from "~/lib/moves";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 import { monthDate, validate } from "~/lib/schemas";
 
@@ -24,20 +25,17 @@ export const transferLeftovers = createServerFn({ method: "POST" })
     const prisma = getPrisma();
     const monthString = toISOMonthString(month);
     const [existing, budget, destination, destinations] = await Promise.all([
-      prisma.move.findUnique({
-        where: { leftoversMonth: monthString },
-        include: { lines: { include: { category: true } } },
-      }),
-      prisma.budget.findUniqueOrThrow({
-        where: { month: monthString },
-        include: {
-          budgetCategories: {
-            where: { category: { accumulating: false } },
-            include: { category: true },
-          },
-        },
-      }),
-      prisma.category.findUniqueOrThrow({ where: { id: destinationCategoryId } }),
+      prisma.orm.public.Move.where({ leftoversMonth: monthString })
+        .include("lines", (lines) => lines.include("category"))
+        .first(),
+      prisma.orm.public.Budget.where({ month: monthString })
+        .include("budgetCategories", (budgetCategories) =>
+          budgetCategories
+            .where(({ category }) => category.some({ accumulating: false }))
+            .include("category"),
+        )
+        .firstOrThrow(),
+      prisma.orm.public.Category.where({ id: destinationCategoryId }).firstOrThrow(),
       getLeftoversDestinations(month),
     ]);
     if (!find(destinations, "id", destinationCategoryId)) {
@@ -68,7 +66,7 @@ export const transferLeftovers = createServerFn({ method: "POST" })
       .map(([categoryId, amount]) => ({ categoryId, month: monthString, amount }));
     if (sources.length === 0) {
       if (existing) {
-        return prisma.move.delete({ where: { id: existing.id } });
+        return orThrow(prisma.orm.public.Move.where({ id: existing.id }).deleteFirst());
       }
       throw new Error("Nothing to transfer");
     }
@@ -89,9 +87,9 @@ export const transferLeftovers = createServerFn({ method: "POST" })
       return updateMove(prisma, existing, { lines });
     }
 
-    return prisma.$transaction(async (tx) => {
+    return prisma.transaction(async (tx) => {
       if (existing) {
-        await tx.move.delete({ where: { id: existing.id } });
+        await orThrow(tx.orm.public.Move.where({ id: existing.id }).deleteFirst());
       }
       return createMove(tx, { leftoversMonth: monthString, lines });
     });

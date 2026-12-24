@@ -11,8 +11,5 @@ const inputSchema = object({
 export const setBudgetIncome = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { month, income } }) => {
-    await getPrisma().budget.updateMany({
-      where: { month },
-      data: { income },
-    });
+    await getPrisma().orm.public.Budget.where({ month }).updateAll({ income });
   });

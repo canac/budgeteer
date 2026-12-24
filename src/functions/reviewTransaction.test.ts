@@ -1,4 +1,5 @@
 import {
+  connect,
   createAmountRule,
   createCategory,
   createExternalTransaction,
@@ -6,8 +7,8 @@ import {
   createVendorRule,
 } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
+import type { ExternalTransaction } from "~/lib/models.ts";
 import type { RuleScope, RuleSplit } from "~/lib/saveRule.ts";
-import type { ExternalTransaction } from "~/prisma/client.ts";
 import { getPrisma } from "../../test/helpers.ts";
 import { reviewTransaction } from "./reviewTransaction.ts";
 
@@ -54,41 +55,39 @@ describe("reviewTransaction", () => {
   const vendorRule = (categoryId?: string) =>
     createVendorRule({
       externalVendor: external.vendor,
-      ...(categoryId ? { category: { connect: { id: categoryId } } } : {}),
+      ...(categoryId ? { category: connect(categoryId) } : {}),
     });
 
   const amountRule = (amount: number, splits: Array<{ categoryId: string; amount: number }>) =>
     createAmountRule({
       externalVendor: external.vendor,
       amount,
-      splits: { create: splits },
+      splits: (split) => split.create(splits),
     });
 
   const savedAlias = () =>
-    prisma.vendorAlias.findUnique({ where: { externalVendor: external.vendor } });
+    prisma.orm.public.VendorAlias.where({ externalVendor: external.vendor }).first();
 
   const savedVendorRule = () =>
-    prisma.vendorRule.findUnique({ where: { externalVendor: external.vendor } });
+    prisma.orm.public.VendorRule.where({ externalVendor: external.vendor }).first();
 
   const savedAmountRules = () =>
-    prisma.amountRule.findMany({
-      where: { externalVendor: external.vendor },
-      orderBy: { amount: "asc" },
-      include: { splits: true },
-    });
+    prisma.orm.public.AmountRule.where({ externalVendor: external.vendor })
+      .include("splits")
+      .orderBy(({ amount }) => amount.asc())
+      .all();
 
   const categoriesOf = async (transactionId: string) =>
     (
-      await prisma.transactionCategory.findMany({
-        where: { transactionId },
-        orderBy: { amount: "asc" },
-      })
+      await prisma.orm.public.TransactionCategory.where({ transactionId })
+        .orderBy(({ amount }) => amount.asc())
+        .all()
     ).map(({ categoryId, amount }) => ({ categoryId, amount }));
 
   describe("accepting", () => {
     it("rejects a decision with no categories", async () => {
       await expect(() => accept({ splits: [] })).rejects.toThrow("Invalid length");
-      expect(await prisma.transaction.count()).toBe(0);
+      expect(await prisma.orm.public.Transaction.all()).toHaveLength(0);
     });
 
     it("creates a transaction with split categories", async () => {
@@ -123,15 +122,14 @@ describe("reviewTransaction", () => {
 
     it("rejects an accept whose amount no longer matches what the client saw", async () => {
       const category = await createCategory();
-      await prisma.externalTransaction.update({
-        where: { id: external.id },
-        data: { amount: -1345 },
+      await prisma.orm.public.ExternalTransaction.where({ id: external.id }).updateFirst({
+        amount: -1345,
       });
 
       await expect(() =>
         accept({ splits: [{ categoryId: category.id, amount: -1000 }] }),
       ).rejects.toThrow("This transaction changed at the bank");
-      expect(await prisma.transaction.count()).toBe(0);
+      expect(await prisma.orm.public.Transaction.all()).toHaveLength(0);
     });
 
     it("renames without touching the outcome when no scope is given", async () => {
@@ -262,9 +260,9 @@ describe("reviewTransaction", () => {
       await dismiss();
 
       expect(
-        await prisma.externalTransaction.findUniqueOrThrow({ where: { id: external.id } }),
+        await prisma.orm.public.ExternalTransaction.where({ id: external.id }).firstOrThrow(),
       ).toMatchObject({ reviewed: true });
-      expect(await prisma.transaction.count()).toBe(0);
+      expect(await prisma.orm.public.Transaction.all()).toHaveLength(0);
     });
 
     it("saves no rule by default", async () => {
@@ -346,9 +344,9 @@ describe("reviewTransaction", () => {
         reviewTransaction({
           data: { id: "missing", ruleScope: "vendor", decision: { type: "dismiss" } },
         }),
-      ).rejects.toThrow(/externalTransaction\.findUniqueOrThrow/);
+      ).rejects.toThrow("Expected at least one row");
 
-      expect(await prisma.vendorRule.count()).toBe(0);
+      expect(await prisma.orm.public.VendorRule.all()).toHaveLength(0);
     });
   });
 });

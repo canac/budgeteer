@@ -16,23 +16,24 @@ describe("editTransfer", () => {
 
     const move = await createMove({
       description: "Original",
-      lines: {
-        create: [
+      lines: (line) =>
+        line.create([
           { categoryId: sourceCategoryId, month: "2025-01", amount: -5000 },
           { categoryId: destinationCategoryId, month: "2025-01", amount: 5000, destination: true },
-        ],
-      },
+        ]),
     });
     moveId = move.id;
   });
 
   const description = async () =>
-    (await prisma.move.findUniqueOrThrow({ where: { id: moveId } })).description;
+    (await prisma.orm.public.Move.where({ id: moveId }).firstOrThrow()).description;
 
   it("updates the source and destination amounts", async () => {
     await editTransfer({ data: { id: moveId, amount: 7500 } });
 
-    const lines = await prisma.moveLine.findMany({ where: { moveId }, orderBy: { amount: "asc" } });
+    const lines = await prisma.orm.public.MoveLine.where({ moveId })
+      .orderBy(({ amount }) => amount.asc())
+      .all();
     expect(lines).toMatchObject([
       { categoryId: sourceCategoryId, month: "2025-01", amount: -7500, destination: false },
       { categoryId: destinationCategoryId, month: "2025-01", amount: 7500, destination: true },
@@ -61,12 +62,12 @@ describe("editTransfer", () => {
 
   it("rejects an unknown transfer", async () => {
     await expect(editTransfer({ data: { id: "missing", amount: 5000 } })).rejects.toThrow(
-      "No record was found for a query",
+      "Expected at least one row",
     );
   });
 
   it("rejects other kinds of moves", async () => {
-    await prisma.move.update({ where: { id: moveId }, data: { leftoversMonth: "2025-01" } });
+    await prisma.orm.public.Move.where({ id: moveId }).updateFirst({ leftoversMonth: "2025-01" });
 
     await expect(() => editTransfer({ data: { id: moveId, amount: 7500 } })).rejects.toThrow(
       "Only transfers may be edited",

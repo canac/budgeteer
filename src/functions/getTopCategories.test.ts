@@ -1,5 +1,6 @@
 import { addMonths } from "date-fns";
 import {
+  connect,
   createBalanceAdjustment,
   createCategory,
   createMove,
@@ -26,29 +27,30 @@ describe("getTopCategories", () => {
     await Promise.all([
       createTransaction({
         date,
-        transactionCategories: { create: { amount: -100, categoryId: spent.id } },
+        transactionCategories: (split) => split.create({ amount: -100, categoryId: spent.id }),
       }),
       createMove({
-        lines: {
-          create: [
+        lines: (line) =>
+          line.create([
             { categoryId: source.id, month, amount: -100 },
             { categoryId: destination.id, month, amount: 100, destination: true },
-          ],
-        },
+          ]),
       }),
       ...range(3).map((index) => {
         const leftoversMonth = toISOMonthString(addMonths(new Date(), index));
         return createMove({
           leftoversMonth,
-          lines: {
-            create: [
+          lines: (line) =>
+            line.create([
               { categoryId: rolled.id, month: leftoversMonth, amount: -100 },
               { categoryId: fund.id, month: leftoversMonth, amount: 100, destination: true },
-            ],
-          },
+            ]),
         });
       }),
-      createBalanceAdjustment({ category: { connect: { id: adjusted.id } }, month }),
+      createBalanceAdjustment({
+        category: connect(adjusted.id),
+        month,
+      }),
     ]);
 
     expect((await getTopCategories()).toSorted()).toEqual(

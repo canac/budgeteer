@@ -1,6 +1,6 @@
 import { createBudget, createCategory } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Category } from "~/prisma/client.ts";
+import type { Category } from "~/lib/models.ts";
 import { getPrisma } from "../../test/helpers.ts";
 import { createTransaction } from "./createTransaction.ts";
 
@@ -26,9 +26,9 @@ describe("createTransaction", () => {
     });
 
     expect(tx).toMatchObject({ amount: -1000, vendor: "Costco", date: "2025-01-15" });
-    const categories = await prisma.transactionCategory.findMany({
-      where: { transactionId: tx.id },
-    });
+    const categories = await prisma.orm.public.TransactionCategory.where({
+      transactionId: tx.id,
+    }).all();
     expect(categories).toMatchObject([{ categoryId: category.id, amount: -1000 }]);
   });
 
@@ -47,10 +47,9 @@ describe("createTransaction", () => {
       },
     });
 
-    const categories = await prisma.transactionCategory.findMany({
-      where: { transactionId: tx.id },
-      orderBy: { amount: "asc" },
-    });
+    const categories = await prisma.orm.public.TransactionCategory.where({ transactionId: tx.id })
+      .orderBy(({ amount }) => amount.asc())
+      .all();
     expect(categories).toMatchObject([
       { categoryId: category.id, amount: -700 },
       { categoryId: other.id, amount: -300 },

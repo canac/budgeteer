@@ -14,7 +14,7 @@ export const editTransfer = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { id, amount, description } }) => {
     const prisma = getPrisma();
-    const move = await prisma.move.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+    const move = await prisma.orm.public.Move.where({ id }).include("lines").firstOrThrow();
     if (move.leftoversMonth) {
       throw new Error("Only transfers may be edited");
     }

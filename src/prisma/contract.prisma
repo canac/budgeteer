@@ -1,0 +1,205 @@
+// use prisma-8
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+model Budget {
+  id               String                       @id @onCreate(uuid(7))
+  createdAt        DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt        DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  month            String
+  income           Int
+  budgetCategories BudgetCategory[]
+
+  @@index([month], map: "Budget_month_key", unique: true)
+}
+
+model Category {
+  id                    String                       @id @onCreate(uuid(7))
+  createdAt             DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt             DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  name                  String
+  accumulating          Boolean                      @default(false)
+  flexible              Boolean                      @default(true)
+  sortOrder             Float
+  createdMonth          String
+  deletedMonth          String?
+  transactionCategories TransactionCategory[]
+  budgetCategories      BudgetCategory[]
+  moveLines             MoveLine[]
+  balanceAdjustments    BalanceAdjustment[]
+  vendorRules           VendorRule[]
+  ruleSplits            AmountRuleSplit[]
+}
+
+model BudgetCategory {
+  id             String                       @id @onCreate(uuid(7))
+  createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt      DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  budgetedAmount Int                          @default(0)
+  categoryId     String
+  budgetId       String
+  category       Category                     @relation(fields: [categoryId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "BudgetCategory_categoryId_budgetId_key")
+  budget         Budget                       @relation(fields: [budgetId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+  @@index([categoryId, budgetId], map: "BudgetCategory_categoryId_budgetId_key", unique: true)
+}
+
+model Transaction {
+  id                    String                       @id @onCreate(uuid(7))
+  createdAt             DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt             DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  amount                Int
+  date                  String
+  vendor                String
+  description           String?
+  transactionCategories TransactionCategory[]
+  externalId            String?
+  externalTransaction   ExternalTransaction?         @relation(fields: [externalId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([externalId], map: "Transaction_externalId_key", unique: true)
+}
+
+model TransactionCategory {
+  id            String                       @id @onCreate(uuid(7))
+  createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt     DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  amount        Int
+  transactionId String
+  categoryId    String
+  transaction   Transaction                  @relation(fields: [transactionId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "TransactionCategory_transactionId_categoryId_key")
+  category      Category                     @relation(fields: [categoryId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+
+  @@index([transactionId, categoryId], map: "TransactionCategory_transactionId_categoryId_key", unique: true)
+}
+
+/// Moves money between categories without touching a bank account. Either a transfer from one category
+/// to another, or a month's leftovers sent to a fund that month or a regular category the next month.
+/// Lines always sum to 0. src/lib/moves.ts enforces this and the shape of both.
+model Move {
+  id             String                       @id @onCreate(uuid(7))
+  createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt      DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  description    String?
+  /// Month (YYYY-MM) whose leftovers the move takes, so each month has at most one; null for transfers
+  leftoversMonth String?
+  lines          MoveLine[]
+
+  @@index([leftoversMonth], map: "Move_leftoversMonth_key", unique: true)
+}
+
+model MoveLine {
+  id          String                       @id @onCreate(uuid(7))
+  createdAt   DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt   DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  /// Negative leaves the category, positive enters it
+  amount      Int
+  /// Budget month this line counts toward
+  month       String
+  /// Where the move sends money; every move has exactly one, and the rest are its sources
+  destination Boolean                      @default(false)
+  moveId      String
+  categoryId  String
+  move        Move                         @relation(fields: [moveId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "MoveLine_moveId_categoryId_month_key")
+  category    Category                     @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: "MoveLine_categoryId_month_idx")
+
+  @@index([moveId, categoryId, month], map: "MoveLine_moveId_categoryId_month_key", unique: true)
+  @@index([categoryId, month], map: "MoveLine_categoryId_month_idx")
+  @@index([moveId], map: "MoveLine_one_destination", unique: true, where: sql`(destination = true)`)
+}
+
+/// Corrects a fund's balance starting in a month
+model BalanceAdjustment {
+  id         String                       @id @onCreate(uuid(7))
+  createdAt  DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt  DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  amount     Int
+  /// YYYY-MM
+  month      String
+  categoryId String
+  category   Category                     @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: "BalanceAdjustment_categoryId_month_key")
+
+  @@index([categoryId, month], map: "BalanceAdjustment_categoryId_month_key", unique: true)
+}
+
+model ExternalConnection {
+  id            String                       @id // The Plaid item_id
+  createdAt     DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt     DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  accessToken   String
+  institution   String
+  cursor        String?
+  loginRequired Boolean                      @default(false)
+  accounts      ExternalAccount[]
+}
+
+model ExternalAccount {
+  id           String                       @id // The Plaid account_id
+  createdAt    DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt    DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  name         String
+  institution  String
+  creditCard   Boolean                      @default(false)
+  enabled      Boolean                      @default(true)
+  archived     Boolean                      @default(false)
+  connectionId String
+  connection   ExternalConnection           @relation(fields: [connectionId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+  transactions ExternalTransaction[]
+}
+
+model ExternalTransaction {
+  id          String                        @id // The Plaid transaction_id
+  createdAt   DateTime(storage: timestamp)  @default(now()) @onCreate(now())
+  updatedAt   DateTime(storage: timestamp)  @onCreate(now()) @onUpdate(now())
+  amount      Int
+  date        String
+  vendor      String
+  reviewed    Boolean                       @default(false)
+  changedAt   DateTime(storage: timestamp)?
+  removedAt   DateTime(storage: timestamp)?
+  accountId   String
+  account     ExternalAccount               @relation(fields: [accountId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: false)
+  transaction Transaction?
+}
+
+model VendorAlias {
+  externalVendor String                       @id
+  createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt      DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  vendor         String
+}
+
+model VendorRule {
+  externalVendor String                       @id
+  createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt      DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  /// Null dismisses
+  categoryId     String?
+  category       Category?                    @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+}
+
+model AmountRule {
+  id             String                       @id @onCreate(uuid(7))
+  createdAt      DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt      DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  externalVendor String
+  amount         Int
+  /// Empty dismisses
+  splits         AmountRuleSplit[]
+
+  @@index([externalVendor, amount], map: "AmountRule_externalVendor_amount_key", unique: true)
+}
+
+model AmountRuleSplit {
+  id           String                       @id @onCreate(uuid(7))
+  createdAt    DateTime(storage: timestamp) @default(now()) @onCreate(now())
+  updatedAt    DateTime(storage: timestamp) @onCreate(now()) @onUpdate(now())
+  amount       Int
+  amountRuleId String
+  amountRule   AmountRule                   @relation(fields: [amountRuleId], references: [id], onDelete: Cascade, onUpdate: Cascade, index: "AmountRuleSplit_amountRuleId_categoryId_key")
+  categoryId   String
+  category     Category                     @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade, index: false)
+
+  @@index([amountRuleId, categoryId], map: "AmountRuleSplit_amountRuleId_categoryId_key", unique: true)
+}

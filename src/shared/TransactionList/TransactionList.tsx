@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { parseISO } from "date-fns";
 import { forwardRef, type ReactNode, useState } from "react";
 import type { ActivityRow, TransactionRow } from "~/lib/activityRows";
-import type { Category } from "~/prisma/client";
+import type { Category } from "~/lib/models";
 import type { TransactionModalProps } from "~/shared/TransactionModal/TransactionModal";
 import type { EditTransfer, TransferModalProps } from "~/shared/TransferModal/TransferModal";
 import { getMove } from "~/functions/getMove";

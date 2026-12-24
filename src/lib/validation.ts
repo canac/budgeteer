@@ -1,3 +1,4 @@
+import { or } from "@prisma/orm-postgres/orm-client";
 import { getPrisma } from "./prisma";
 
 type ValidationResult = { valid: true } | { valid: false; message: string };
@@ -21,36 +22,28 @@ export async function validateCategoryDeletion(
 ): Promise<ValidationResult> {
   const prisma = getPrisma();
   const results = await Promise.all([
-    prisma.transactionCategory
-      .findFirst({
-        where: {
-          categoryId,
-          transaction: {
-            date: { gte: month },
-          },
-        },
-        select: { id: true },
-      })
+    prisma.orm.public.TransactionCategory.where({ categoryId })
+      .where((split) => split.transaction.some(({ date }) => date.gte(month)))
+      .select("id")
+      .first()
       .then((transaction) =>
         transaction
           ? invalid("Cannot delete categories with transactions in the current or future months")
           : valid(),
       ),
-    prisma.moveLine
-      .findFirst({
-        where: { categoryId, month: { gte: month } },
-        select: { id: true },
-      })
+    prisma.orm.public.MoveLine.where({ categoryId })
+      .where((row) => row.month.gte(month))
+      .select("id")
+      .first()
       .then((line) =>
         line
           ? invalid("Cannot delete categories with transfers in the current or future months")
           : valid(),
       ),
-    prisma.balanceAdjustment
-      .findFirst({
-        where: { categoryId, month: { gte: month } },
-        select: { id: true },
-      })
+    prisma.orm.public.BalanceAdjustment.where({ categoryId })
+      .where((row) => row.month.gte(month))
+      .select("id")
+      .first()
       .then((adjustment) =>
         adjustment
           ? invalid(
@@ -58,19 +51,15 @@ export async function validateCategoryDeletion(
             )
           : valid(),
       ),
-    prisma.vendorRule
-      .findFirst({
-        where: { categoryId },
-        select: { externalVendor: true },
-      })
+    prisma.orm.public.VendorRule.where({ categoryId })
+      .select("externalVendor")
+      .first()
       .then((rule) =>
         rule ? invalid("Cannot delete categories used by an import rule") : valid(),
       ),
-    prisma.amountRuleSplit
-      .findFirst({
-        where: { categoryId },
-        select: { id: true },
-      })
+    prisma.orm.public.AmountRuleSplit.where({ categoryId })
+      .select("id")
+      .first()
       .then((split) =>
         split ? invalid("Cannot delete categories used by an import rule") : valid(),
       ),
@@ -83,13 +72,13 @@ export async function validateTransactionDate(
   categoryIds: string[],
 ): Promise<ValidationResult> {
   const transactionMonth = date.slice(0, 7);
-  const invalidCategory = await getPrisma().category.findFirst({
-    where: {
-      id: { in: categoryIds },
-      OR: [{ createdMonth: { gt: transactionMonth } }, { deletedMonth: { lte: transactionMonth } }],
-    },
-    select: { id: true },
-  });
+  const invalidCategory = await getPrisma()
+    .orm.public.Category.where(({ id }) => id.in(categoryIds))
+    .where(({ createdMonth, deletedMonth }) =>
+      or(createdMonth.gt(transactionMonth), deletedMonth.lte(transactionMonth)),
+    )
+    .select("id")
+    .first();
   return invalidCategory
     ? invalid(
         "Cannot create transaction: it has categories that don't exist at the transaction date",

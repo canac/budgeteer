@@ -1,5 +1,5 @@
 import { Button, Modal, Stack, Text } from "@mantine/core";
-import type { Category } from "~/prisma/client";
+import type { Category } from "~/lib/models";
 import { deleteCategory } from "~/functions/deleteCategory";
 import { useOpened } from "~/hooks/useOpened";
 import { ModalFooter } from "~/shared/ModalFooter/ModalFooter";

@@ -11,7 +11,9 @@ describe("setExternalAccountArchived", () => {
 
     await setExternalAccountArchived({ data: { id: account.id, archived: true } });
 
-    const updated = await prisma.externalAccount.findUniqueOrThrow({ where: { id: account.id } });
+    const updated = await prisma.orm.public.ExternalAccount.where({
+      id: account.id,
+    }).firstOrThrow();
     expect(updated.archived).toBe(true);
     expect(updated.enabled).toBe(false);
   });
@@ -21,7 +23,9 @@ describe("setExternalAccountArchived", () => {
 
     await setExternalAccountArchived({ data: { id: account.id, archived: false } });
 
-    const updated = await prisma.externalAccount.findUniqueOrThrow({ where: { id: account.id } });
+    const updated = await prisma.orm.public.ExternalAccount.where({
+      id: account.id,
+    }).firstOrThrow();
     expect(updated.archived).toBe(false);
     expect(updated.enabled).toBe(false);
   });

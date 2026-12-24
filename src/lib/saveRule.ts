@@ -1,5 +1,5 @@
 import { picklist } from "valibot";
-import type { Prisma } from "~/prisma/client";
+import type { PrismaQueries } from "~/lib/createPrisma";
 import { cleanVendor } from "~/lib/cleanVendor";
 import { pluck } from "~/lib/collections";
 
@@ -13,7 +13,7 @@ export interface RuleSplit {
 }
 
 export interface SaveRuleOptions {
-  tx: Prisma.TransactionClient;
+  tx: PrismaQueries;
   externalTransaction: { vendor: string; amount: number };
   newVendorAlias: string | null;
   scope: RuleScope;
@@ -37,42 +37,40 @@ export function assertRuleSplits(splits: RuleSplit[], amount: number) {
 }
 
 export async function writeAlias(
-  tx: Prisma.TransactionClient,
+  tx: PrismaQueries,
   externalVendor: string,
   vendor: string | null,
 ): Promise<void> {
   if (vendor && vendor !== externalVendor) {
-    await tx.vendorAlias.upsert({
-      where: { externalVendor },
+    await tx.orm.public.VendorAlias.upsert({
       create: { externalVendor, vendor },
       update: { vendor },
     });
   } else {
-    await tx.vendorAlias.deleteMany({ where: { externalVendor } });
+    await tx.orm.public.VendorAlias.where({ externalVendor }).deleteAll();
   }
 }
 
 export async function writeVendorRule(
-  tx: Prisma.TransactionClient,
+  tx: PrismaQueries,
   externalVendor: string,
   categoryId: string | null,
 ): Promise<void> {
-  await tx.vendorRule.upsert({
-    where: { externalVendor },
+  await tx.orm.public.VendorRule.upsert({
     create: { externalVendor, categoryId },
     update: { categoryId },
   });
 }
 
 export async function writeAmountRuleSplits(
-  tx: Prisma.TransactionClient,
+  tx: PrismaQueries,
   amountRuleId: string,
   splits: RuleSplit[],
 ): Promise<void> {
-  await tx.amountRuleSplit.deleteMany({ where: { amountRuleId } });
-  await tx.amountRuleSplit.createMany({
-    data: splits.map(({ categoryId, amount }) => ({ amountRuleId, categoryId, amount })),
-  });
+  await tx.orm.public.AmountRuleSplit.where({ amountRuleId }).deleteAll();
+  await tx.orm.public.AmountRuleSplit.createAll(
+    splits.map(({ categoryId, amount }) => ({ amountRuleId, categoryId, amount })),
+  );
 }
 
 export async function saveRule({
@@ -100,11 +98,11 @@ export async function saveRule({
 
   if (scope === "amount") {
     const { amount } = externalTransaction;
-    const amountRule = await tx.amountRule.upsert({
-      where: { externalVendor_amount: { externalVendor, amount } },
+    const amountRule = await tx.orm.public.AmountRule.upsert({
       create: { externalVendor, amount },
-      // An empty update makes Prisma select-then-insert; the bump keeps ON CONFLICT and its lock
+      // Locks the row so concurrent saves can't mix their splits
       update: { updatedAt: new Date() },
+      conflictOn: ["externalVendor", "amount"],
     });
     await writeAmountRuleSplits(tx, amountRule.id, splits);
   }

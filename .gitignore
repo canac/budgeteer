@@ -3,7 +3,5 @@
 /.tanstack/
 /.wrangler/
 /dist/
-/src/prisma/
-/src/prisma-workerd/
 /.env.local
 /fnox.local.toml

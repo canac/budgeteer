@@ -1,5 +1,6 @@
 import { parseISO } from "date-fns";
 import {
+  connect,
   createBalanceAdjustment,
   createBudget,
   createBudgetCategory,
@@ -16,7 +17,11 @@ import {
 
 describe("calculateBalance", () => {
   const adjust = (categoryId: string, month: string, amount: number) =>
-    createBalanceAdjustment({ category: { connect: { id: categoryId } }, month, amount });
+    createBalanceAdjustment({
+      category: connect(categoryId),
+      month,
+      amount,
+    });
 
   it("counts a fund's activity through the month", async () => {
     const [budget, fund] = await Promise.all([
@@ -26,22 +31,21 @@ describe("calculateBalance", () => {
     await Promise.all([
       createBudgetCategory({
         budgetedAmount: 1000,
-        category: { connect: { id: fund.id } },
-        budget: { connect: { id: budget.id } },
+        category: connect(fund.id),
+        budget: connect(budget.id),
       }),
       createTransaction({
         date: "2025-01-15",
-        transactionCategories: { create: { amount: -100, categoryId: fund.id } },
+        transactionCategories: (split) => split.create({ amount: -100, categoryId: fund.id }),
       }),
       adjust(fund.id, "2025-01", 500),
       createCategory().then((source) =>
         createMove({
-          lines: {
-            create: [
+          lines: (line) =>
+            line.create([
               { categoryId: source.id, month: "2025-02", amount: -20 },
               { categoryId: fund.id, month: "2025-02", amount: 20, destination: true },
-            ],
-          },
+            ]),
         }),
       ),
       adjust(fund.id, "2025-03", 7000),
@@ -68,17 +72,16 @@ describe("calculateBalance", () => {
     await Promise.all([
       createBudgetCategory({
         budgetedAmount: 1000,
-        category: { connect: { id: regular.id } },
-        budget: { connect: { id: budget.id } },
+        category: connect(regular.id),
+        budget: connect(budget.id),
       }),
       createCategory().then((other) =>
         createMove({
-          lines: {
-            create: [
+          lines: (line) =>
+            line.create([
               { categoryId: regular.id, month: "2025-02", amount: -300 },
               { categoryId: other.id, month: "2025-02", amount: 300, destination: true },
-            ],
-          },
+            ]),
         }),
       ),
       adjust(regular.id, "2025-01", 5000),

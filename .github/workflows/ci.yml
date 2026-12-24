@@ -14,16 +14,12 @@ jobs:
             run: pnpm fmt:check
           - name: Lint
             run: pnpm lint
-            prisma: true
           - name: Knip
             run: pnpm knip
-            prisma: true
           - name: Type check
             run: pnpm types:check
-            prisma: true
           - name: Test
             run: pnpm test
-            prisma: true
     services:
       postgres:
         image: postgres:18
@@ -44,6 +40,4 @@ jobs:
           install_args: node
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
-      - if: matrix.prisma
-        run: pnpm prisma generate
       - run: ${{ matrix.run }}

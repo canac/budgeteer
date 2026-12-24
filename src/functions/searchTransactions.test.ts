@@ -1,9 +1,10 @@
 import {
+  connect,
   createBalanceAdjustment,
   createCategory,
-  createMove,
   createExternalAccount,
   createExternalTransaction,
+  createMove,
   createTransaction,
   transaction,
 } from "test/mocks.ts";
@@ -31,21 +32,22 @@ describe("searchTransactions", () => {
     return createMove({
       leftoversMonth: leftoversMonth || null,
       description,
-      lines: {
-        create: [
+      lines: (line) =>
+        line.create([
           { categoryId: sourceId || source.id, month, amount: -amount },
           { categoryId: destinationId || destination.id, month, amount, destination: true },
-        ],
-      },
+        ]),
     });
   };
 
-  const createTestAdjustment = async ({ month = "2025-02", amount = 100 } = {}) =>
-    createBalanceAdjustment({
-      category: { connect: { id: (await createCategory()).id } },
+  const createTestAdjustment = async ({ month = "2025-02", amount = 100 } = {}) => {
+    const { id } = await createCategory();
+    return createBalanceAdjustment({
+      category: connect(id),
       month,
       amount,
     });
+  };
 
   it("filters by date range inclusively", async () => {
     await Promise.all([
@@ -75,7 +77,7 @@ describe("searchTransactions", () => {
     await Promise.all([
       createTransaction({
         vendor: "Matched",
-        transactionCategories: { create: [{ amount: -100, categoryId: category.id }] },
+        transactionCategories: (split) => split.create([{ amount: -100, categoryId: category.id }]),
       }),
       createTransaction({ vendor: "Unmatched" }),
     ]);
@@ -92,12 +94,12 @@ describe("searchTransactions", () => {
 
     await Promise.all([
       createExternalTransaction({
-        account: { connect: { id: account.id } },
-        transaction: { create: transaction({ vendor: "Matched" }) },
+        account: connect(account.id),
+        transaction: (relation) => relation.create(transaction({ vendor: "Matched" })),
       }),
       createExternalTransaction({
-        account: { connect: { id: otherAccount.id } },
-        transaction: { create: transaction({ vendor: "OtherAccount" }) },
+        account: connect(otherAccount.id),
+        transaction: (relation) => relation.create(transaction({ vendor: "OtherAccount" })),
       }),
       createTransaction({ vendor: "Manual" }),
     ]);
@@ -172,7 +174,7 @@ describe("searchTransactions", () => {
       createTransaction({
         vendor,
         date,
-        transactionCategories: { create: [{ amount: -100, categoryId: category.id }] },
+        transactionCategories: (split) => split.create([{ amount: -100, categoryId: category.id }]),
       });
 
     await Promise.all([
@@ -320,12 +322,11 @@ describe("searchTransactions", () => {
     const [source, destination] = await Promise.all([createCategory(), createCategory()]);
     await createMove({
       leftoversMonth: "2025-02",
-      lines: {
-        create: [
+      lines: (line) =>
+        line.create([
           { categoryId: source.id, month: "2025-02", amount: -100 },
           { categoryId: destination.id, month: "2025-03", amount: 100, destination: true },
-        ],
-      },
+        ]),
     });
 
     const result = await searchTransactions({ data: { pageSize: 10, ...range } });

@@ -1,5 +1,6 @@
 import { endOfMonth, parseISO } from "date-fns";
 import invariant from "tiny-invariant";
+import type { Collections } from "~/lib/createPrisma";
 import type {
   BalanceAdjustment,
   Category,
@@ -7,8 +8,7 @@ import type {
   MoveLine,
   Transaction,
   TransactionCategory,
-} from "~/prisma/client";
-import type { MoveInclude, TransactionInclude } from "~/prisma/models";
+} from "~/lib/models";
 import { toISODateString } from "~/lib/iso";
 
 type CategoryRef = Pick<Category, "id" | "name">;
@@ -43,13 +43,15 @@ export interface AdjustmentRow extends RowBase {
 
 export type ActivityRow = TransactionRow | MoveRow | AdjustmentRow;
 
-export const transactionRowInclude = {
-  transactionCategories: { include: { category: true } },
-} satisfies TransactionInclude;
+/** Includes what `transactionRow` needs */
+export const withSplits = (transactions: Collections["Transaction"]) =>
+  transactions.include("transactionCategories", (splits) =>
+    splits.orderBy(({ id }) => id.asc()).include("category"),
+  );
 
-export const moveRowInclude = {
-  lines: { include: { category: true } },
-} satisfies MoveInclude;
+/** Includes what `moveRow` needs */
+export const withMoveLines = (moves: Collections["Move"]) =>
+  moves.include("lines", (lines) => lines.orderBy(({ id }) => id.asc()).include("category"));
 
 const categoryRef = ({ id, name }: CategoryRef): CategoryRef => ({ id, name });
 

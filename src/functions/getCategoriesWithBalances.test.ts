@@ -1,12 +1,13 @@
 import { startOfMonth, subMonths } from "date-fns";
 import {
+  connect,
   createBudget,
   createBudgetCategory,
   createCategory,
   createTransaction,
 } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Budget } from "~/prisma/client.ts";
+import type { Budget } from "~/lib/models.ts";
 import { find } from "~/lib/collections.ts";
 import { toISODateString, toISOMonthString } from "~/lib/iso.ts";
 import { getCategoriesWithBalances } from "./getCategoriesWithBalances.ts";
@@ -32,21 +33,21 @@ describe("getCategoriesWithBalances", () => {
     await Promise.all([
       createBudgetCategory({
         budgetedAmount: 3000,
-        category: { connect: { id } },
-        budget: { connect: { id: lastMonthBudget.id } },
+        category: connect(id),
+        budget: connect(lastMonthBudget.id),
       }),
       createBudgetCategory({
         budgetedAmount: 5000,
-        category: { connect: { id } },
-        budget: { connect: { id: thisMonthBudget.id } },
+        category: connect(id),
+        budget: connect(thisMonthBudget.id),
       }),
       createTransaction({
         date: lastMonthDate,
-        transactionCategories: { create: { amount: -2000, categoryId: id } },
+        transactionCategories: (split) => split.create({ amount: -2000, categoryId: id }),
       }),
       createTransaction({
         date: thisMonthDate,
-        transactionCategories: { create: { amount: -1000, categoryId: id } },
+        transactionCategories: (split) => split.create({ amount: -1000, categoryId: id }),
       }),
     ]);
 
@@ -69,21 +70,21 @@ describe("getCategoriesWithBalances", () => {
     await Promise.all([
       createBudgetCategory({
         budgetedAmount: 3000,
-        category: { connect: { id } },
-        budget: { connect: { id: lastMonthBudget.id } },
+        category: connect(id),
+        budget: connect(lastMonthBudget.id),
       }),
       createBudgetCategory({
         budgetedAmount: 5000,
-        category: { connect: { id } },
-        budget: { connect: { id: thisMonthBudget.id } },
+        category: connect(id),
+        budget: connect(thisMonthBudget.id),
       }),
       createTransaction({
         date: lastMonthDate,
-        transactionCategories: { create: { amount: -2000, categoryId: id } },
+        transactionCategories: (split) => split.create({ amount: -2000, categoryId: id }),
       }),
       createTransaction({
         date: thisMonthDate,
-        transactionCategories: { create: { amount: -1000, categoryId: id } },
+        transactionCategories: (split) => split.create({ amount: -1000, categoryId: id }),
       }),
     ]);
 

@@ -10,14 +10,14 @@ describe("acknowledgeTransactionChange", () => {
     const source = await createExternalTransaction({
       reviewed: true,
       changedAt: new Date(),
-      transaction: { create: transaction() },
+      transaction: (relation) => relation.create(transaction()),
     });
 
     await acknowledgeTransactionChange({ data: { id: source.id } });
 
-    const updated = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: source.id },
-    });
+    const updated = await prisma.orm.public.ExternalTransaction.where({
+      id: source.id,
+    }).firstOrThrow();
     expect(updated.changedAt).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ import {
   string,
   variant,
 } from "valibot";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 import { ruleScopeSchema, saveRule } from "~/lib/saveRule";
 import { pennies, validate } from "~/lib/schemas";
@@ -36,9 +37,9 @@ export const reviewTransaction = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { id, ruleScope, decision } }) => {
     const prisma = getPrisma();
-    const externalTransaction = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id },
-    });
+    const externalTransaction = await prisma.orm.public.ExternalTransaction.where({
+      id,
+    }).firstOrThrow();
     const accept = decision.type === "accept" ? decision : null;
 
     if (
@@ -48,7 +49,7 @@ export const reviewTransaction = createServerFn({ method: "POST" })
       throw new Error("This transaction changed at the bank");
     }
 
-    return prisma.$transaction(async (tx) => {
+    return prisma.transaction(async (tx) => {
       await saveRule({
         tx,
         externalTransaction,
@@ -62,23 +63,19 @@ export const reviewTransaction = createServerFn({ method: "POST" })
         splits: accept?.splits ?? [],
       });
 
-      const [transaction] = await Promise.all([
+      await orThrow(
+        tx.orm.public.ExternalTransaction.where({ id }).updateFirst({ reviewed: true }),
+      );
+      return (
         accept &&
-          tx.transaction.create({
-            data: {
-              amount: externalTransaction.amount,
-              date: externalTransaction.date,
-              vendor: accept.vendor,
-              description: accept.description,
-              externalId: externalTransaction.id,
-              transactionCategories: { create: accept.splits },
-            },
-          }),
-        tx.externalTransaction.update({
-          where: { id },
-          data: { reviewed: true },
-        }),
-      ]);
-      return transaction;
+        tx.orm.public.Transaction.create({
+          amount: externalTransaction.amount,
+          date: externalTransaction.date,
+          vendor: accept.vendor,
+          description: accept.description,
+          externalId: externalTransaction.id,
+          transactionCategories: (split) => split.create(accept.splits),
+        })
+      );
     });
   });

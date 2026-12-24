@@ -28,10 +28,9 @@ describe("exchangePublicToken", () => {
 
     await exchangePublicToken({ data: { publicToken: "public-1", institution: "Capital One" } });
 
-    const connection = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: "item-1" },
-      include: { accounts: { orderBy: { id: "asc" } } },
-    });
+    const connection = await prisma.orm.public.ExternalConnection.where({ id: "item-1" })
+      .include("accounts", (rows) => rows.orderBy(({ id }) => id.asc()))
+      .firstOrThrow();
     expect(connection.accessToken).toBe("access-1");
     expect(connection.institution).toBe("Capital One");
     expect(connection.accounts.map((account) => [account.id, account.creditCard])).toEqual([
@@ -54,10 +53,10 @@ describe("exchangePublicToken", () => {
     );
     await exchangePublicToken({ data: { publicToken: "public-2", institution: "Citi" } });
 
-    const connection = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: "item-1" },
-    });
+    const connection = await prisma.orm.public.ExternalConnection.where({
+      id: "item-1",
+    }).firstOrThrow();
     expect(connection.accessToken).toBe("access-2");
-    expect(await prisma.externalConnection.count()).toBe(1);
+    expect(await prisma.orm.public.ExternalConnection.all()).toHaveLength(1);
   });
 });

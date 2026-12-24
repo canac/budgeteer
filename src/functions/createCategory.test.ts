@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Budget } from "~/prisma/client.ts";
+import type { Budget } from "~/lib/models.ts";
 import { getPrisma } from "../../test/helpers.ts";
 import { createCategory } from "./createCategory.ts";
 
@@ -9,9 +9,7 @@ describe("createCategory", () => {
   describe("successful creation", () => {
     let budget: Budget;
     beforeEach(async () => {
-      budget = await prisma.budget.create({
-        data: { month: "2025-01", income: 0 },
-      });
+      budget = await prisma.orm.public.Budget.create({ month: "2025-01", income: 0 });
     });
 
     it("creates category linked to budget", async () => {
@@ -31,10 +29,9 @@ describe("createCategory", () => {
         sortOrder: 1,
       });
 
-      const { budgetCategories } = await prisma.category.findFirstOrThrow({
-        where: { id: category.id },
-        include: { budgetCategories: true },
-      });
+      const { budgetCategories } = await prisma.orm.public.Category.where({ id: category.id })
+        .include("budgetCategories")
+        .firstOrThrow();
       expect(budgetCategories[0]).toMatchObject({
         budgetId: budget.id,
         categoryId: category.id,
@@ -62,10 +59,9 @@ describe("createCategory", () => {
         sortOrder: 1,
       });
 
-      const { budgetCategories } = await prisma.category.findFirstOrThrow({
-        where: { id: category.id },
-        include: { budgetCategories: true },
-      });
+      const { budgetCategories } = await prisma.orm.public.Category.where({ id: category.id })
+        .include("budgetCategories")
+        .firstOrThrow();
       expect(budgetCategories[0]).toMatchObject({
         budgetId: budget.id,
         categoryId: category.id,
@@ -74,13 +70,13 @@ describe("createCategory", () => {
     });
 
     it("increments sort order", async () => {
-      await prisma.category.createMany({
-        data: [1, 2, 3].map((sortOrder) => ({
+      await prisma.orm.public.Category.createAll(
+        [1, 2, 3].map((sortOrder) => ({
           createdMonth: "2025-01",
           name: "Groceries",
           sortOrder,
         })),
-      });
+      );
 
       const category = await createCategory({
         data: {
@@ -100,7 +96,7 @@ describe("createCategory", () => {
             name: "Groceries",
           },
         }),
-      ).rejects.toThrow("No record was found for a query");
+      ).rejects.toThrow("Expected at least one row");
     });
   });
 });

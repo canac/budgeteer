@@ -11,7 +11,7 @@ const inputSchema = object({
 export const getMove = createServerFn()
   .validator(validate(inputSchema))
   .handler(async ({ data: { id } }) => {
-    const move = await getPrisma().move.findUnique({ where: { id }, include: { lines: true } });
+    const move = await getPrisma().orm.public.Move.where({ id }).include("lines").first();
     const destination = move?.lines.find((line) => line.destination);
     if (!move || !destination) {
       throw notFound();

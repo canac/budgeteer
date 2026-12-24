@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { pluck } from "~/lib/collections.ts";
-import { createExternalAccount, createExternalConnection } from "../../test/mocks.ts";
+import { connect, createExternalAccount, createExternalConnection } from "../../test/mocks.ts";
 import { getExternalAccounts } from "./getExternalAccounts.ts";
 
 describe("getExternalAccounts", () => {
   it("returns accounts ordered by institution then name", async () => {
-    const connection = { connect: { id: (await createExternalConnection()).id } };
+    const connection = connect((await createExternalConnection()).id);
 
     await Promise.all([
       createExternalAccount({ name: "Savings", institution: "Chase", connection }),
@@ -23,7 +23,7 @@ describe("getExternalAccounts", () => {
   });
 
   it("sorts archived accounts last", async () => {
-    const connection = { connect: { id: (await createExternalConnection()).id } };
+    const connection = connect((await createExternalConnection()).id);
     const archived = await createExternalAccount({
       institution: "BofA",
       archived: true,

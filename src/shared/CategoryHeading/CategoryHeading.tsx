@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import type { Category } from "src/prisma/client";
 import { Group, UnstyledButton } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
+import type { Category } from "~/lib/models";
 import type { Deletable } from "~/shared/CategoryModal/CategoryModal";
 import { preloadOnHover } from "~/lib/preloadOnHover";
 import {

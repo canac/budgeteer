@@ -11,14 +11,12 @@ const inputSchema = object({
 export const getTransaction = createServerFn()
   .validator(validate(inputSchema))
   .handler(async ({ data: { id } }) => {
-    const transaction = await getPrisma().transaction.findUnique({
-      where: { id },
-      include: {
-        transactionCategories: {
-          include: { category: true },
-        },
-      },
-    });
+    const transaction = await getPrisma()
+      .orm.public.Transaction.where({ id })
+      .include("transactionCategories", (split) =>
+        split.orderBy(({ id }) => id.asc()).include("category"),
+      )
+      .first();
     if (!transaction) {
       throw notFound();
     }

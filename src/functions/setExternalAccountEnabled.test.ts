@@ -9,32 +9,36 @@ describe("setExternalAccountEnabled", () => {
   it("marks the account as disabled without resetting the connection cursor", async () => {
     const account = await createExternalAccount({
       enabled: true,
-      connection: { create: externalConnection({ cursor: "cursor-1" }) },
+      connection: (relation) => relation.create(externalConnection({ cursor: "cursor-1" })),
     });
 
     await setExternalAccountEnabled({ data: { id: account.id, enabled: false } });
 
-    const updated = await prisma.externalAccount.findUniqueOrThrow({ where: { id: account.id } });
+    const updated = await prisma.orm.public.ExternalAccount.where({
+      id: account.id,
+    }).firstOrThrow();
     expect(updated.enabled).toBe(false);
-    const connection = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: account.connectionId },
-    });
+    const connection = await prisma.orm.public.ExternalConnection.where({
+      id: account.connectionId,
+    }).firstOrThrow();
     expect(connection.cursor).toBe("cursor-1");
   });
 
   it("marks the account as enabled and resets the connection cursor", async () => {
     const account = await createExternalAccount({
       enabled: false,
-      connection: { create: externalConnection({ cursor: "cursor-1" }) },
+      connection: (relation) => relation.create(externalConnection({ cursor: "cursor-1" })),
     });
 
     await setExternalAccountEnabled({ data: { id: account.id, enabled: true } });
 
-    const updated = await prisma.externalAccount.findUniqueOrThrow({ where: { id: account.id } });
+    const updated = await prisma.orm.public.ExternalAccount.where({
+      id: account.id,
+    }).firstOrThrow();
     expect(updated.enabled).toBe(true);
-    const connection = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: account.connectionId },
-    });
+    const connection = await prisma.orm.public.ExternalConnection.where({
+      id: account.connectionId,
+    }).firstOrThrow();
     expect(connection.cursor).toBeNull();
   });
 });

@@ -4,12 +4,10 @@ import { getPrisma } from "~/lib/prisma";
 
 export const getFirstMonth = createServerFn().handler(
   memoize(async () => {
-    const oldestBudget = await getPrisma().budget.findFirst({
-      select: {
-        month: true,
-      },
-      orderBy: { month: "asc" },
-    });
+    const oldestBudget = await getPrisma()
+      .orm.public.Budget.select("month")
+      .orderBy((budget) => budget.month.asc())
+      .first();
     return oldestBudget?.month ?? null;
   }),
 );

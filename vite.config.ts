@@ -2,8 +2,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import transformImports from "@rolldown/plugin-transform-imports";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
-import path from "node:path";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
 import "./loadEnv.ts";
 
 if (process.env.DATABASE_URL) {
@@ -31,25 +30,6 @@ const tablerImportsPlugin = {
       : transform,
 };
 
-const prismaDir = path.resolve("src/prisma") + path.sep;
-const workerdPrismaDir = path.resolve("src/prisma-workerd") + path.sep;
-
-// Swap out the Prisma client for workerd
-const workerdPrisma: Plugin = {
-  name: "workerd-prisma",
-  enforce: "pre",
-  async resolveId(source, importer, options) {
-    if (this.environment.name !== "ssr") {
-      return null;
-    }
-    const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
-    if (resolved?.id.startsWith(prismaDir)) {
-      return { ...resolved, id: workerdPrismaDir + resolved.id.slice(prismaDir.length) };
-    }
-    return resolved;
-  },
-};
-
 export default defineConfig({
   server: {
     port: Number(process.env.PORT) || 3000,
@@ -61,7 +41,6 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   plugins: [
-    workerdPrisma,
     tablerImportsPlugin,
     cloudflare({ viteEnvironment: { name: "ssr" } }),
     tanstackStart(),

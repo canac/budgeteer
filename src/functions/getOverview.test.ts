@@ -1,4 +1,4 @@
-import { createBudget, createBudgetCategory, createCategory } from "test/mocks.ts";
+import { connect, createBudget, createBudgetCategory, createCategory } from "test/mocks.ts";
 import { describe, expect, it } from "vitest";
 import { getOverview } from "./getOverview.ts";
 import { transferLeftovers } from "./transferLeftovers.ts";
@@ -13,13 +13,13 @@ describe("getOverview", () => {
     await Promise.all([
       createBudgetCategory({
         budgetedAmount: 1000,
-        category: { connect: { id: source.id } },
-        budget: { connect: { id: budget.id } },
+        category: connect(source.id),
+        budget: connect(budget.id),
       }),
       createBudgetCategory({
         budgetedAmount: 0,
-        category: { connect: { id: destination.id } },
-        budget: { connect: { id: budget.id } },
+        category: connect(destination.id),
+        budget: connect(budget.id),
       }),
     ]);
     const before = await getOverview();
@@ -39,13 +39,13 @@ describe("getOverview", () => {
     await Promise.all([
       createBudgetCategory({
         budgetedAmount: 1000,
-        category: { connect: { id: source.id } },
-        budget: { connect: { id: budget.id } },
+        category: connect(source.id),
+        budget: connect(budget.id),
       }),
       createBudgetCategory({
         budgetedAmount: 0,
-        category: { connect: { id: fund.id } },
-        budget: { connect: { id: budget.id } },
+        category: connect(fund.id),
+        budget: connect(budget.id),
       }),
     ]);
 

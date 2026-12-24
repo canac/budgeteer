@@ -1,5 +1,5 @@
 import { Select } from "@mantine/core";
-import type { ExternalAccount } from "~/prisma/client";
+import type { ExternalAccount } from "~/lib/models";
 
 interface ExternalAccountSelectProps {
   accounts: Pick<ExternalAccount, "id" | "name" | "institution">[];

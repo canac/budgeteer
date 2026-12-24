@@ -1,5 +1,5 @@
 import { addMonths } from "date-fns";
-import type { Category } from "~/prisma/client";
+import type { Category } from "~/lib/models";
 import { activeCategories } from "~/lib/activeCategories";
 import { pluck } from "~/lib/collections";
 import { toISOMonthString } from "~/lib/iso";
@@ -17,16 +17,16 @@ export async function getLeftoversDestinations(month: Date): Promise<Category[]>
     [true, false].map(async (accumulating) => {
       const arrivalMonth = leftoversArrivalMonth({ accumulating }, month);
       // A month without a budget yet will copy the latest one before it
-      const budget = await getPrisma().budget.findFirst({
-        where: { month: { lte: arrivalMonth } },
-        orderBy: { month: "desc" },
-        include: {
-          budgetCategories: {
-            where: { category: { accumulating } },
-            include: { category: true },
-          },
-        },
-      });
+      const budget = await getPrisma()
+        .orm.public.Budget.where((row) => row.month.lte(arrivalMonth))
+        .orderBy((row) => row.month.desc())
+        .include("budgetCategories", (budgetCategories) =>
+          budgetCategories
+            .where(({ category }) => category.some({ accumulating }))
+            .orderBy(({ category }) => category.sortOrder.asc())
+            .include("category"),
+        )
+        .first();
       return activeCategories(pluck(budget?.budgetCategories ?? [], "category"), arrivalMonth);
     }),
   );

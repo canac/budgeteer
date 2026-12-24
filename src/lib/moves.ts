@@ -1,7 +1,9 @@
 import { addMonths, parseISO } from "date-fns";
-import type { Move, Prisma } from "~/prisma/client";
+import type { PrismaQueries } from "~/lib/createPrisma";
+import type { Move } from "~/lib/models";
 import { pluck } from "~/lib/collections";
 import { toISOMonthString } from "~/lib/iso";
+import { orThrow } from "~/lib/orThrow";
 
 export interface MoveLineInput {
   categoryId: string;
@@ -62,23 +64,22 @@ export function assertMoveShape(leftoversMonth: string | null, lines: MoveLineIn
   }
 }
 
-export function createMove(prisma: Prisma.TransactionClient, { lines, ...move }: MoveInput) {
+export function createMove(prisma: PrismaQueries, { lines, ...move }: MoveInput) {
   assertMoveShape(move.leftoversMonth, lines);
-  return prisma.move.create({ data: { ...move, lines: { create: lines } } });
+  return prisma.orm.public.Move.create({ ...move, lines: (line) => line.create(lines) });
 }
 
 /** Replaces a move's lines, and its description unless that is undefined */
 export function updateMove(
-  prisma: Prisma.TransactionClient,
+  prisma: PrismaQueries,
   { id, leftoversMonth }: Pick<Move, "id" | "leftoversMonth">,
   { lines, description }: { lines: MoveLineInput[]; description?: string | null },
 ) {
   assertMoveShape(leftoversMonth, lines);
-  return prisma.move.update({
-    where: { id },
-    data: {
+  return orThrow(
+    prisma.orm.public.Move.where({ id }).updateFirst({
       description,
-      lines: { deleteMany: {}, create: lines },
-    },
-  });
+      lines: (line) => [line.deleteAll(), line.create(lines)],
+    }),
+  );
 }

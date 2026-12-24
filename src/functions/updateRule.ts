@@ -43,10 +43,10 @@ export const updateRule = createServerFn({ method: "POST" })
     const prisma = getPrisma();
     if (data.scope === "vendor") {
       const { externalVendor, outcome } = data;
-      await prisma.$transaction(async (tx) => {
+      await prisma.transaction(async (tx) => {
         await writeAlias(tx, externalVendor, data.vendor);
         if (outcome.type === "none") {
-          await tx.vendorRule.deleteMany({ where: { externalVendor } });
+          await tx.orm.public.VendorRule.where({ externalVendor }).deleteAll();
         } else {
           await writeVendorRule(
             tx,
@@ -60,7 +60,7 @@ export const updateRule = createServerFn({ method: "POST" })
 
     const { id, outcome } = data;
     const splits = outcome.type === "categorize" ? outcome.splits : [];
-    const amountRule = await prisma.amountRule.findUniqueOrThrow({ where: { id } });
+    const amountRule = await prisma.orm.public.AmountRule.where({ id }).firstOrThrow();
     assertRuleSplits(splits, amountRule.amount);
-    await prisma.$transaction((tx) => writeAmountRuleSplits(tx, id, splits));
+    await prisma.transaction((tx) => writeAmountRuleSplits(tx, id, splits));
   });

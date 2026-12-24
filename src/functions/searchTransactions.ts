@@ -1,16 +1,16 @@
+import { and, optionalFilters } from "@prisma/orm-postgres/orm-client";
 import { mapNotNullish } from "@std/collections";
 import { createServerFn } from "@tanstack/react-start";
 import { check, object, optional, picklist, pipe, string } from "valibot";
-import type { MoveWhereInput, TransactionWhereInput } from "~/prisma/models";
 import {
   type ActivityRow,
   adjustmentRow,
   moveDate,
   moveRow,
-  moveRowInclude,
   newestFirst,
   transactionRow,
-  transactionRowInclude,
+  withMoveLines,
+  withSplits,
 } from "~/lib/activityRows";
 import { activityTypes } from "~/lib/activityTypes";
 import { pluck } from "~/lib/collections";
@@ -51,7 +51,8 @@ export const searchTransactions = createServerFn()
         );
 
       // Moves and adjustments store months, so the database narrows by month and this checks the day
-      const months = { gte: fromDate?.slice(0, 7), lte: toDate?.slice(0, 7) };
+      const fromMonth = fromDate?.slice(0, 7);
+      const toMonth = toDate?.slice(0, 7);
       const inRange = ({ date }: { date: string }) =>
         (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
 
@@ -60,10 +61,11 @@ export const searchTransactions = createServerFn()
         const adjustments =
           vendor || accountId
             ? []
-            : await prisma.balanceAdjustment.findMany({
-                where: { categoryId, month: months },
-                include: { category: true },
-              });
+            : await prisma.orm.public.BalanceAdjustment.with(optionalFilters({ categoryId }))
+                .with((query) => fromMonth && query.where(({ month }) => month.gte(fromMonth)))
+                .with((query) => toMonth && query.where(({ month }) => month.lte(toMonth)))
+                .include("category")
+                .all();
         const rows: ActivityRow[] = adjustments
           .map((adjustment) => adjustmentRow(adjustment))
           .filter((row) => inRange(row))
@@ -71,17 +73,38 @@ export const searchTransactions = createServerFn()
         return { transactions: pageOf(rows, (row) => row.amount), total: rows.length };
       }
 
-      const transactionWhere = {
-        date: { gte: fromDate, lte: toDate },
-        ...(vendor && { vendor: { equals: vendor } }),
-        ...(categoryId && { transactionCategories: { some: { categoryId } } }),
-        ...(accountId && { externalTransaction: { accountId } }),
-      } satisfies TransactionWhereInput;
-      const moveWhere = {
-        ...(type === "TRANSFER" && { leftoversMonth: null }),
-        ...(type === "LEFTOVERS" && { leftoversMonth: { not: null } }),
-        AND: [{ lines: { some: { month: months } } }, { lines: { some: { categoryId } } }],
-      } satisfies MoveWhereInput;
+      const matchingTransactions = prisma.orm.public.Transaction.with(
+        (query) => fromDate !== undefined && query.where(({ date }) => date.gte(fromDate)),
+      )
+        .with((query) => toDate !== undefined && query.where(({ date }) => date.lte(toDate)))
+        .with((query) => vendor && query.where({ vendor }))
+        .with(
+          (query) =>
+            categoryId &&
+            query.where(({ transactionCategories }) => transactionCategories.some({ categoryId })),
+        )
+        .with(
+          (query) =>
+            accountId &&
+            query.where(({ externalTransaction }) => externalTransaction.some({ accountId })),
+        );
+      const matchingMoves = prisma.orm.public.Move.where(({ lines }) =>
+        lines.some(({ month }) =>
+          and(
+            ...(fromMonth === undefined ? [] : [month.gte(fromMonth)]),
+            ...(toMonth === undefined ? [] : [month.lte(toMonth)]),
+          ),
+        ),
+      )
+        .with((query) => type === "TRANSFER" && query.where({ leftoversMonth: null }))
+        .with(
+          (query) =>
+            type === "LEFTOVERS" && query.where(({ leftoversMonth }) => leftoversMonth.isNotNull()),
+        )
+        .with(
+          (query) =>
+            categoryId !== undefined && query.where(({ lines }) => lines.some({ categoryId })),
+        );
       const searchTransactions = !type || type === "TRANSACTION";
       // Moves have no vendor or bank account
       const searchMoves = type !== "TRANSACTION" && !vendor && !accountId;
@@ -89,20 +112,13 @@ export const searchTransactions = createServerFn()
       // Matches come from two tables, so rank every match's sort key here and load one page
       const [transactionKeys, moveKeys] = await Promise.all([
         searchTransactions
-          ? prisma.transaction.findMany({
-              where: transactionWhere,
-              select: { id: true, date: true, createdAt: true, amount: true },
-            })
+          ? matchingTransactions.select("id", "date", "createdAt", "amount").all()
           : [],
         searchMoves
-          ? prisma.move.findMany({
-              where: moveWhere,
-              select: {
-                id: true,
-                createdAt: true,
-                lines: { select: { destination: true, month: true, amount: true } },
-              },
-            })
+          ? matchingMoves
+              .select("id", "createdAt")
+              .include("lines", (lines) => lines.select("destination", "month", "amount"))
+              .all()
           : [],
       ]);
       const keys = [
@@ -126,11 +142,12 @@ export const searchTransactions = createServerFn()
           "id",
         );
       const [transactions, moves] = await Promise.all([
-        prisma.transaction.findMany({
-          where: { id: { in: idsOf("transaction") } },
-          include: transactionRowInclude,
-        }),
-        prisma.move.findMany({ where: { id: { in: idsOf("move") } }, include: moveRowInclude }),
+        prisma.orm.public.Transaction.where(({ id }) => id.in(idsOf("transaction")))
+          .with(withSplits)
+          .all(),
+        prisma.orm.public.Move.where(({ id }) => id.in(idsOf("move")))
+          .with(withMoveLines)
+          .all(),
       ]);
       const rows = new Map<string, ActivityRow>([
         ...transactions.map(

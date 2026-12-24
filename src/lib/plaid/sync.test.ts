@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaidAccount, PlaidTransaction } from "./types.ts";
 import { getPrisma } from "../../../test/helpers.ts";
 import {
+  connect,
   createBudget,
   createExternalAccount,
   createExternalConnection,
@@ -81,13 +82,12 @@ async function seed(options?: { accountFields?: Parameters<typeof createExternal
   const connection = await createExternalConnection({ institution: "Capital One" });
   await createExternalAccount({
     id: "acc_1",
-    connection: { connect: { id: connection.id } },
+    connection: connect(connection.id),
     ...options?.accountFields,
   });
-  return prisma.externalConnection.findUniqueOrThrow({
-    where: { id: connection.id },
-    include: { accounts: true },
-  });
+  return prisma.orm.public.ExternalConnection.where({ id: connection.id })
+    .include("accounts")
+    .firstOrThrow();
 }
 
 describe("syncConnection", () => {
@@ -106,7 +106,7 @@ describe("syncConnection", () => {
     const result = await syncConnection(connection);
 
     expect(result).toEqual({ imported: 2 });
-    const stored = await prisma.externalTransaction.findMany({ orderBy: { id: "asc" } });
+    const stored = await prisma.orm.public.ExternalTransaction.orderBy(({ id }) => id.asc()).all();
     expect(stored.map((tx) => [tx.id, tx.amount, tx.date, tx.vendor])).toEqual([
       ["t1", -1234, "2026-04-15", "Whole Foods"],
       ["t2", -500, "2026-04-16", "Whole Foods"],
@@ -128,7 +128,7 @@ describe("syncConnection", () => {
     const result = await syncConnection(connection);
 
     expect(result.imported).toBe(1);
-    expect(pluck(await prisma.externalTransaction.findMany(), "id")).toEqual(["t_posted"]);
+    expect(pluck(await prisma.orm.public.ExternalTransaction.all(), "id")).toEqual(["t_posted"]);
   });
 
   it("filters out transactions dated before the oldest budget", async () => {
@@ -148,7 +148,7 @@ describe("syncConnection", () => {
 
     expect(result.imported).toBe(2);
     expect(
-      pluck(await prisma.externalTransaction.findMany({ orderBy: { id: "asc" } }), "id"),
+      pluck(await prisma.orm.public.ExternalTransaction.orderBy(({ id }) => id.asc()).all(), "id"),
     ).toEqual(["t_edge", "t_new"]);
   });
 
@@ -167,7 +167,7 @@ describe("syncConnection", () => {
 
     await syncConnection(connection);
 
-    const stored = await prisma.externalTransaction.findMany({ orderBy: { id: "asc" } });
+    const stored = await prisma.orm.public.ExternalTransaction.orderBy(({ id }) => id.asc()).all();
     expect(stored.map((tx) => [tx.id, tx.date])).toEqual([
       ["t_absent", "2026-04-19"],
       ["t_auth", "2026-04-15"],
@@ -194,7 +194,7 @@ describe("syncConnection", () => {
     const result = await syncConnection(connection);
 
     expect(result.imported).toBe(1);
-    expect(pluck(await prisma.externalTransaction.findMany(), "id")).toEqual(["t_inside"]);
+    expect(pluck(await prisma.orm.public.ExternalTransaction.all(), "id")).toEqual(["t_inside"]);
   });
 
   it("uses merchant_name, falling back to name", async () => {
@@ -211,7 +211,7 @@ describe("syncConnection", () => {
 
     await syncConnection(connection);
 
-    const stored = await prisma.externalTransaction.findMany({ orderBy: { id: "asc" } });
+    const stored = await prisma.orm.public.ExternalTransaction.orderBy(({ id }) => id.asc()).all();
     expect(stored.map((tx) => [tx.id, tx.vendor])).toEqual([
       ["t_m", "Amazon"],
       ["t_n", "PAYPAL *MERCHANT"],
@@ -224,17 +224,16 @@ describe("syncConnection", () => {
     await createExternalAccount({
       id: "acc_dep",
       creditCard: false,
-      connection: { connect: { id: connection.id } },
+      connection: connect(connection.id),
     });
     await createExternalAccount({
       id: "acc_cc",
       creditCard: true,
-      connection: { connect: { id: connection.id } },
+      connection: connect(connection.id),
     });
-    const withAccounts = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-      include: { accounts: true },
-    });
+    const withAccounts = await prisma.orm.public.ExternalConnection.where({ id: connection.id })
+      .include("accounts")
+      .firstOrThrow();
 
     mockAccounts([
       apiAccount({ account_id: "acc_dep", type: "depository" }),
@@ -253,7 +252,7 @@ describe("syncConnection", () => {
 
     await syncConnection(withAccounts);
 
-    const stored = await prisma.externalTransaction.findMany({ orderBy: { id: "asc" } });
+    const stored = await prisma.orm.public.ExternalTransaction.orderBy(({ id }) => id.asc()).all();
     expect(stored.map((tx) => [tx.id, tx.amount])).toEqual([
       ["cc_charge", -5000],
       ["cc_payment", 5000],
@@ -264,14 +263,12 @@ describe("syncConnection", () => {
 
   it("sends the stored cursor on the first request", async () => {
     const connection = await seed();
-    await prisma.externalConnection.update({
-      where: { id: connection.id },
-      data: { cursor: "cursor-stored" },
+    await prisma.orm.public.ExternalConnection.where({ id: connection.id }).updateFirst({
+      cursor: "cursor-stored",
     });
-    const reloaded = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-      include: { accounts: true },
-    });
+    const reloaded = await prisma.orm.public.ExternalConnection.where({ id: connection.id })
+      .include("accounts")
+      .firstOrThrow();
     let firstBody: SyncRequestBody | undefined;
     mockAccounts([apiAccount()]);
     mockSync([{ added: [] }], (body) => {
@@ -299,9 +296,9 @@ describe("syncConnection", () => {
 
     expect(result.imported).toBe(2);
     expect(cursors).toEqual([undefined, "cursor-2"]);
-    const stored = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-    });
+    const stored = await prisma.orm.public.ExternalConnection.where({
+      id: connection.id,
+    }).firstOrThrow();
     expect(stored.cursor).toBe("cursor-3");
   });
 
@@ -309,7 +306,7 @@ describe("syncConnection", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t_existing",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       amount: -100,
       vendor: "OLD",
       date: "2026-04-15",
@@ -327,9 +324,9 @@ describe("syncConnection", () => {
     const result = await syncConnection(connection);
 
     expect(result.imported).toBe(1);
-    const existing = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: "t_existing" },
-    });
+    const existing = await prisma.orm.public.ExternalTransaction.where({
+      id: "t_existing",
+    }).firstOrThrow();
     expect([existing.amount, existing.vendor]).toEqual([-100, "OLD"]);
   });
 
@@ -339,17 +336,16 @@ describe("syncConnection", () => {
     await createExternalAccount({
       id: "acc_on",
       enabled: true,
-      connection: { connect: { id: connection.id } },
+      connection: connect(connection.id),
     });
     await createExternalAccount({
       id: "acc_off",
       enabled: false,
-      connection: { connect: { id: connection.id } },
+      connection: connect(connection.id),
     });
-    const withAccounts = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-      include: { accounts: true },
-    });
+    const withAccounts = await prisma.orm.public.ExternalConnection.where({ id: connection.id })
+      .include("accounts")
+      .firstOrThrow();
 
     mockAccounts([apiAccount({ account_id: "acc_on" }), apiAccount({ account_id: "acc_off" })]);
     mockSync([
@@ -364,16 +360,15 @@ describe("syncConnection", () => {
     const result = await syncConnection(withAccounts);
 
     expect(result.imported).toBe(1);
-    expect(pluck(await prisma.externalTransaction.findMany(), "id")).toEqual(["on"]);
+    expect(pluck(await prisma.orm.public.ExternalTransaction.all(), "id")).toEqual(["on"]);
   });
 
   it("creates newly appeared accounts before importing their transactions", async () => {
     await createBudget({ month: "2026-04" });
     const connection = await createExternalConnection({ institution: "Citi" });
-    const withAccounts = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-      include: { accounts: true },
-    });
+    const withAccounts = await prisma.orm.public.ExternalConnection.where({ id: connection.id })
+      .include("accounts")
+      .firstOrThrow();
 
     mockAccounts([apiAccount({ account_id: "acc_fresh", name: "Savings", type: "credit" })]);
     mockSync([{ added: [apiTx({ transaction_id: "t1", account_id: "acc_fresh" })] }]);
@@ -381,7 +376,9 @@ describe("syncConnection", () => {
     const result = await syncConnection(withAccounts);
 
     expect(result.imported).toBe(1);
-    const account = await prisma.externalAccount.findUniqueOrThrow({ where: { id: "acc_fresh" } });
+    const account = await prisma.orm.public.ExternalAccount.where({
+      id: "acc_fresh",
+    }).firstOrThrow();
     expect([account.institution, account.creditCard]).toEqual(["Citi", true]);
   });
 });
@@ -391,7 +388,7 @@ describe("syncConnection — modified", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       amount: -1000,
       vendor: "OLD",
       date: "2026-04-10",
@@ -412,7 +409,7 @@ describe("syncConnection — modified", () => {
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow();
     expect([tx.amount, tx.vendor, tx.date, tx.changedAt]).toEqual([
       -2000,
       "New Vendor",
@@ -425,20 +422,20 @@ describe("syncConnection — modified", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       amount: -1000,
       reviewed: true,
-      transaction: { create: transaction({ amount: -1000, vendor: "Groceries" }) },
+      transaction: (relation) =>
+        relation.create(transaction({ amount: -1000, vendor: "Groceries" })),
     });
     mockAccounts([apiAccount()]);
     mockSync([{ modified: [apiTx({ transaction_id: "t1", amount: 20 })] }]);
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: "t1" },
-      include: { transaction: true },
-    });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" })
+      .include("transaction")
+      .firstOrThrow();
     expect(tx.amount).toBe(-2000);
     expect(tx.changedAt).not.toBeNull();
     expect(tx.transaction?.amount).toBe(-1000);
@@ -449,10 +446,10 @@ describe("syncConnection — modified", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       amount: -1000,
       reviewed: true,
-      transaction: { create: transaction({ amount: -1000 }) },
+      transaction: (relation) => relation.create(transaction({ amount: -1000 })),
     });
     mockAccounts([apiAccount()]);
     mockSync([
@@ -461,7 +458,7 @@ describe("syncConnection — modified", () => {
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow();
     expect(tx.changedAt).toBeNull();
   });
 
@@ -469,11 +466,12 @@ describe("syncConnection — modified", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       amount: -1000,
       date: "2026-04-17",
       reviewed: true,
-      transaction: { create: transaction({ amount: -1000, date: "2026-04-17" }) },
+      transaction: (relation) =>
+        relation.create(transaction({ amount: -1000, date: "2026-04-17" })),
     });
     mockAccounts([apiAccount()]);
     mockSync([
@@ -491,10 +489,9 @@ describe("syncConnection — modified", () => {
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: "t1" },
-      include: { transaction: true },
-    });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" })
+      .include("transaction")
+      .firstOrThrow();
     expect([tx.date, tx.transaction?.date]).toEqual(["2026-04-15", "2026-04-15"]);
     expect(tx.changedAt).toBeNull();
   });
@@ -503,11 +500,12 @@ describe("syncConnection — modified", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       amount: -1000,
       date: "2026-04-17",
       reviewed: true,
-      transaction: { create: transaction({ amount: -1000, date: "2026-04-17" }) },
+      transaction: (relation) =>
+        relation.create(transaction({ amount: -1000, date: "2026-04-17" })),
     });
     mockAccounts([apiAccount()]);
     mockSync([
@@ -525,10 +523,9 @@ describe("syncConnection — modified", () => {
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: "t1" },
-      include: { transaction: true },
-    });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" })
+      .include("transaction")
+      .firstOrThrow();
     expect([tx.amount, tx.date]).toEqual([-2000, "2026-04-15"]);
     // The amount still needs review, but the date lands on the accepted transaction immediately
     expect(tx.changedAt).not.toBeNull();
@@ -541,20 +538,23 @@ describe("syncConnection — modified", () => {
     mockSync([{ modified: [apiTx({ transaction_id: "unknown", amount: 5 })] }]);
 
     await expect(syncConnection(connection)).resolves.toEqual({ imported: 0 });
-    expect(await prisma.externalTransaction.count()).toBe(0);
+    expect(await prisma.orm.public.ExternalTransaction.all()).toHaveLength(0);
   });
 });
 
 describe("syncConnection — removed", () => {
   it("records the removal of an unreviewed transaction without deleting it", async () => {
     const connection = await seed();
-    await createExternalTransaction({ id: "t1", account: { connect: { id: "acc_1" } } });
+    await createExternalTransaction({
+      id: "t1",
+      account: connect("acc_1"),
+    });
     mockAccounts([apiAccount()]);
     mockSync([{ removed: [{ transaction_id: "t1" }] }]);
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow();
     expect(tx.removedAt).not.toBeNull();
     expect(tx.changedAt).toBeNull();
   });
@@ -563,7 +563,7 @@ describe("syncConnection — removed", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       reviewed: true,
     });
     mockAccounts([apiAccount()]);
@@ -571,20 +571,23 @@ describe("syncConnection — removed", () => {
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow();
     expect(tx.removedAt).not.toBeNull();
   });
 
   it("keeps the original removal timestamp when Plaid repeats a removal", async () => {
     const connection = await seed();
-    await createExternalTransaction({ id: "t1", account: { connect: { id: "acc_1" } } });
+    await createExternalTransaction({
+      id: "t1",
+      account: connect("acc_1"),
+    });
     mockAccounts([apiAccount()]);
     mockSync([{ removed: [{ transaction_id: "t1" }] }]);
 
     await syncConnection(connection);
-    const first = await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } });
+    const first = await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow();
     await syncConnection(connection);
-    const second = await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } });
+    const second = await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow();
 
     expect(second.removedAt).toEqual(first.removedAt);
   });
@@ -593,20 +596,20 @@ describe("syncConnection — removed", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       date: "2026-04-15",
     });
     mockAccounts([apiAccount()]);
     mockSync([{ removed: [{ transaction_id: "t1" }] }]);
     await syncConnection(connection);
     expect(
-      (await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } })).removedAt,
+      (await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow()).removedAt,
     ).not.toBeNull();
 
     mockSync([{ added: [apiTx({ transaction_id: "t1", date: "2026-04-15" })] }]);
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUniqueOrThrow({ where: { id: "t1" } });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" }).firstOrThrow();
     expect(tx.removedAt).toBeNull();
   });
 
@@ -614,19 +617,18 @@ describe("syncConnection — removed", () => {
     const connection = await seed();
     await createExternalTransaction({
       id: "t1",
-      account: { connect: { id: "acc_1" } },
+      account: connect("acc_1"),
       reviewed: true,
-      transaction: { create: transaction() },
+      transaction: (relation) => relation.create(transaction()),
     });
     mockAccounts([apiAccount()]);
     mockSync([{ removed: [{ transaction_id: "t1" }] }]);
 
     await syncConnection(connection);
 
-    const tx = await prisma.externalTransaction.findUnique({
-      where: { id: "t1" },
-      include: { transaction: true },
-    });
+    const tx = await prisma.orm.public.ExternalTransaction.where({ id: "t1" })
+      .include("transaction")
+      .first();
     expect(tx).not.toBeNull();
     expect(tx?.changedAt).not.toBeNull();
     expect(tx?.removedAt).not.toBeNull();
@@ -660,30 +662,28 @@ describe("syncConnection — reauthenticate", () => {
 
     await expect(syncConnection(connection)).resolves.toEqual({ imported: 0 });
 
-    const reloaded = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-    });
+    const reloaded = await prisma.orm.public.ExternalConnection.where({
+      id: connection.id,
+    }).firstOrThrow();
     expect(reloaded.loginRequired).toBe(true);
   });
 
   it("clears the reauthenticate flag after a successful sync", async () => {
     const connection = await seed();
-    await prisma.externalConnection.update({
-      where: { id: connection.id },
-      data: { loginRequired: true },
+    await prisma.orm.public.ExternalConnection.where({ id: connection.id }).updateFirst({
+      loginRequired: true,
     });
-    const reloaded = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-      include: { accounts: true },
-    });
+    const reloaded = await prisma.orm.public.ExternalConnection.where({ id: connection.id })
+      .include("accounts")
+      .firstOrThrow();
     mockAccounts([apiAccount()]);
     mockSync([{ added: [] }]);
 
     await syncConnection(reloaded);
 
-    const after = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-    });
+    const after = await prisma.orm.public.ExternalConnection.where({
+      id: connection.id,
+    }).firstOrThrow();
     expect(after.loginRequired).toBe(false);
   });
 
@@ -693,9 +693,9 @@ describe("syncConnection — reauthenticate", () => {
 
     await expect(syncConnection(connection)).rejects.toThrow("Plaid request failed");
 
-    const reloaded = await prisma.externalConnection.findUniqueOrThrow({
-      where: { id: connection.id },
-    });
+    const reloaded = await prisma.orm.public.ExternalConnection.where({
+      id: connection.id,
+    }).firstOrThrow();
     expect(reloaded.loginRequired).toBe(false);
   });
 });

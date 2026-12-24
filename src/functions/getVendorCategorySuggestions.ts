@@ -18,21 +18,17 @@ export interface CategorySuggestion {
 export const getVendorCategorySuggestions = createServerFn()
   .validator(validate(inputSchema))
   .handler(async ({ data: { vendor } }): Promise<CategorySuggestion[]> => {
-    const history = await getPrisma().transactionCategory.findMany({
-      where: {
-        transaction: { vendor },
-      },
-      select: {
-        categoryId: true,
-        category: { select: { name: true } },
-        transaction: { select: { date: true } },
-      },
-      orderBy: [
-        { transaction: { date: "desc" } },
-        { transaction: { createdAt: "desc" } },
-        { category: { name: "asc" } },
-      ],
-    });
+    const history = await getPrisma()
+      .orm.public.TransactionCategory.where((split) => split.transaction.some({ vendor }))
+      .select("categoryId")
+      .include("category")
+      .include("transaction")
+      .orderBy([
+        (split) => split.transaction.date.desc(),
+        (split) => split.transaction.createdAt.desc(),
+        (split) => split.category.name.asc(),
+      ])
+      .all();
 
     const suggestions = new Map<string, CategorySuggestion>();
     for (const entry of history) {

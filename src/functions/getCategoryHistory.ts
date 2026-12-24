@@ -1,13 +1,14 @@
+import { and } from "@prisma/orm-postgres/orm-client";
 import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { endOfMonth } from "date-fns";
 import { boolean, object, optional, string } from "valibot";
 import {
-  moveRowInclude,
   moveShareRow,
   newestFirst,
   transactionRow,
-  transactionRowInclude,
+  withMoveLines,
+  withSplits,
 } from "~/lib/activityRows";
 import { calculateCategoryBalance } from "~/lib/calculateBalance";
 import { find, pluck } from "~/lib/collections";
@@ -27,9 +28,7 @@ export const getCategoryHistory = createServerFn()
   .validator(validate(inputSchema))
   .handler(async ({ data: { categoryId, startMonth, endMonth, includeTransfers } }) => {
     const prisma = getPrisma();
-    const category = await prisma.category.findUnique({
-      where: { id: categoryId },
-    });
+    const category = await prisma.orm.public.Category.first({ id: categoryId });
     if (!category) {
       throw notFound();
     }
@@ -38,45 +37,38 @@ export const getCategoryHistory = createServerFn()
     const endMonthString = toISOMonthString(endMonth);
     const [transactions, moves, budgetCategories, budgetMonths, deletable, currentBalance] =
       await Promise.all([
-        prisma.transaction.findMany({
-          where: {
-            date: {
-              gte: toISODateString(startMonth),
-              lte: toISODateString(endOfMonth(endMonth)),
-            },
-            transactionCategories: { some: { categoryId } },
-          },
-          include: transactionRowInclude,
-        }),
+        prisma.orm.public.Transaction.where((transaction) =>
+          transaction.date.gte(toISODateString(startMonth)),
+        )
+          .where((transaction) => transaction.date.lte(toISODateString(endOfMonth(endMonth))))
+          .where((transaction) => transaction.transactionCategories.some({ categoryId }))
+          .with(withSplits)
+          .all(),
         includeTransfers
-          ? prisma.move.findMany({
-              where: {
-                lines: {
-                  some: { categoryId, month: { gte: startMonthString, lte: endMonthString } },
-                },
-              },
-              include: moveRowInclude,
-            })
+          ? prisma.orm.public.Move.where((move) =>
+              move.lines.some((line) =>
+                and(
+                  line.categoryId.eq(categoryId),
+                  line.month.gte(startMonthString),
+                  line.month.lte(endMonthString),
+                ),
+              ),
+            )
+              .with(withMoveLines)
+              .all()
           : [],
-        prisma.budgetCategory.findMany({
-          where: {
-            categoryId,
-            budget: {
-              month: {
-                gte: startMonthString,
-                lte: endMonthString,
-              },
-            },
-          },
-          orderBy: [{ budget: { month: "asc" } }],
-          include: {
-            budget: true,
-          },
-        }),
-        prisma.budget.findMany({
-          where: { budgetCategories: { some: { categoryId } } },
-          select: { month: true },
-        }),
+        prisma.orm.public.BudgetCategory.where({ categoryId })
+          .where((budgetCategory) =>
+            budgetCategory.budget.some((budget) =>
+              and(budget.month.gte(startMonthString), budget.month.lte(endMonthString)),
+            ),
+          )
+          .orderBy((budgetCategory) => budgetCategory.budget.month.asc())
+          .include("budget")
+          .all(),
+        prisma.orm.public.Budget.where((budget) => budget.budgetCategories.some({ categoryId }))
+          .select("month")
+          .all(),
         validateCategoryDeletion(categoryId, toISOMonthString(new Date())),
         calculateCategoryBalance({ month: new Date(), category }),
       ]);

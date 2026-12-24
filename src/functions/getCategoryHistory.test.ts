@@ -1,5 +1,6 @@
 import { startOfMonth } from "date-fns";
 import {
+  connect,
   createBudget,
   createBudgetCategory,
   createCategory,
@@ -22,8 +23,10 @@ describe("getCategoryHistory", () => {
       createCategory({ createdMonth: "2025-01" }),
     ]);
     categoryId = category.id;
-    await prisma.budgetCategory.create({
-      data: { budgetedAmount: 5000, categoryId, budgetId: budget.id },
+    await prisma.orm.public.BudgetCategory.create({
+      budgetedAmount: 5000,
+      categoryId,
+      budgetId: budget.id,
     });
   });
 
@@ -33,12 +36,12 @@ describe("getCategoryHistory", () => {
     await Promise.all([
       createBudgetCategory({
         budgetedAmount: 3000,
-        category: { connect: { id: categoryId } },
-        budget: { connect: { id: budget.id } },
+        category: connect(categoryId),
+        budget: connect(budget.id),
       }),
       createTransaction({
         date: toISODateString(startOfMonth(now)),
-        transactionCategories: { create: { amount: -1000, categoryId } },
+        transactionCategories: (split) => split.create({ amount: -1000, categoryId }),
       }),
     ]);
 
@@ -60,17 +63,16 @@ describe("getCategoryHistory", () => {
     await Promise.all([
       createTransaction({
         date: "2025-01-10",
-        transactionCategories: { create: { amount: -1000, categoryId } },
+        transactionCategories: (split) => split.create({ amount: -1000, categoryId }),
       }),
       createCategory().then((source) =>
         createMove({
           leftoversMonth: "2024-12",
-          lines: {
-            create: [
+          lines: (line) =>
+            line.create([
               { categoryId: source.id, month: "2024-12", amount: -500 },
               { categoryId, month: "2025-01", amount: 500, destination: true },
-            ],
-          },
+            ]),
         }),
       ),
     ]);
@@ -92,18 +94,19 @@ describe("getCategoryHistory", () => {
       createBudget({ month: "2025-02" }),
       createCategory(),
     ]);
-    await prisma.budgetCategory.create({
-      data: { budgetedAmount: 0, categoryId, budgetId: budget.id },
+    await prisma.orm.public.BudgetCategory.create({
+      budgetedAmount: 0,
+      categoryId,
+      budgetId: budget.id,
     });
     const { id } = await createMove({
       leftoversMonth: "2025-01",
-      lines: {
-        create: [
+      lines: (line) =>
+        line.create([
           { categoryId, month: "2025-01", amount: -300 },
           { categoryId: other.id, month: "2025-01", amount: -200 },
           { categoryId, month: "2025-02", amount: 500, destination: true },
-        ],
-      },
+        ]),
     });
 
     const result = await getCategoryHistory({
@@ -129,8 +132,10 @@ describe("getCategoryHistory", () => {
 
   it("returns every month the category has a budget, even outside the range", async () => {
     const budget = await createBudget({ month: "2025-03" });
-    await prisma.budgetCategory.create({
-      data: { budgetedAmount: 5000, categoryId, budgetId: budget.id },
+    await prisma.orm.public.BudgetCategory.create({
+      budgetedAmount: 5000,
+      categoryId,
+      budgetId: budget.id,
     });
     await createBudget({ month: "2025-02" });
 
@@ -142,7 +147,7 @@ describe("getCategoryHistory", () => {
   });
 
   it("reports the category as not deletable when a vendor rule references it", async () => {
-    await createVendorRule({ category: { connect: { id: categoryId } } });
+    await createVendorRule({ category: connect(categoryId) });
 
     const result = await getCategoryHistory({
       data: { categoryId, startMonth: "2025-01", endMonth: "2025-01" },

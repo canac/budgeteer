@@ -1,4 +1,4 @@
-import { createCategory, createVendorAlias, createVendorRule } from "test/mocks.ts";
+import { connect, createCategory, createVendorAlias, createVendorRule } from "test/mocks.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getPrisma } from "../../test/helpers.ts";
 import { assertRuleSplits, saveRule } from "./saveRule.ts";
@@ -11,14 +11,13 @@ describe("saveRule", () => {
   const save = (options: Omit<Parameters<typeof saveRule>[0], "tx" | "externalTransaction">) =>
     saveRule({ tx: prisma, externalTransaction, ...options });
 
-  const alias = () => prisma.vendorAlias.findUnique({ where: { externalVendor } });
-  const vendorRule = () => prisma.vendorRule.findUnique({ where: { externalVendor } });
+  const alias = () => prisma.orm.public.VendorAlias.where({ externalVendor }).first();
+  const vendorRule = () => prisma.orm.public.VendorRule.where({ externalVendor }).first();
   const amountRules = () =>
-    prisma.amountRule.findMany({
-      where: { externalVendor },
-      orderBy: { amount: "asc" },
-      include: { splits: true },
-    });
+    prisma.orm.public.AmountRule.where({ externalVendor })
+      .include("splits")
+      .orderBy(({ amount }) => amount.asc())
+      .all();
 
   let dining = "";
   let fun = "";
@@ -90,7 +89,10 @@ describe("saveRule", () => {
     });
 
     it("clears the category when saving a dismissal", async () => {
-      await createVendorRule({ externalVendor, category: { connect: { id: dining } } });
+      await createVendorRule({
+        externalVendor,
+        category: connect(dining),
+      });
 
       await save({
         newVendorAlias: "Chipotle",
@@ -192,7 +194,10 @@ describe("saveRule", () => {
     });
 
     it("leaves the vendor-level outcome alone", async () => {
-      await createVendorRule({ externalVendor, category: { connect: { id: dining } } });
+      await createVendorRule({
+        externalVendor,
+        category: connect(dining),
+      });
 
       await save({
         newVendorAlias: "Chipotle",
@@ -206,7 +211,10 @@ describe("saveRule", () => {
 
   describe("no scope", () => {
     it("leaves an existing outcome untouched", async () => {
-      await createVendorRule({ externalVendor, category: { connect: { id: dining } } });
+      await createVendorRule({
+        externalVendor,
+        category: connect(dining),
+      });
 
       await save({ newVendorAlias: "Chipotle", scope: "none", splits: [] });
 

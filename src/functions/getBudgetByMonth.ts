@@ -1,8 +1,10 @@
+import { or } from "@prisma/orm-postgres/orm-client";
 import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { isAfter, isBefore, parseISO, startOfMonth } from "date-fns";
 import invariant from "tiny-invariant";
 import { object } from "valibot";
+import { copyBudget, withCategories } from "~/lib/budgets";
 import { calculateBalances } from "~/lib/calculateBalance";
 import { find, pluck } from "~/lib/collections";
 import { toISOMonthString } from "~/lib/iso";
@@ -24,17 +26,9 @@ async function getBudget(requestedMonth: Date) {
   }
 
   const requestedMonthString = toISOMonthString(requestedMonth);
-  const actualBudget = await prisma.budget.findFirst({
-    where: {
-      month: requestedMonthString,
-    },
-    include: {
-      budgetCategories: {
-        orderBy: { category: { sortOrder: "asc" } },
-        include: { category: true },
-      },
-    },
-  });
+  const actualBudget = await prisma.orm.public.Budget.where({ month: requestedMonthString })
+    .with(withCategories)
+    .first();
   if (actualBudget) {
     return actualBudget;
   }
@@ -42,12 +36,7 @@ async function getBudget(requestedMonth: Date) {
   const initialBudgetMonth = await getFirstMonth();
   if (!initialBudgetMonth) {
     // Regardless of the requested month, create the initial budget for the current month and redirect to it
-    await prisma.budget.create({
-      data: {
-        month: currentMonthString,
-        income: 0,
-      },
-    });
+    await prisma.orm.public.Budget.create({ month: currentMonthString, income: 0 });
     throw redirect({
       to: "/budget/$month",
       params: { month: currentMonthString },
@@ -63,32 +52,14 @@ async function getBudget(requestedMonth: Date) {
   }
 
   // Clone the first budget before the requested month
-  const sourceBudget = await prisma.budget.findFirst({
-    where: { month: { lt: requestedMonthString } },
-    include: {
-      budgetCategories: true,
-    },
-    orderBy: { month: "desc" },
-  });
+  const sourceBudget = await prisma.orm.public.Budget.where((budget) =>
+    budget.month.lt(requestedMonthString),
+  )
+    .include("budgetCategories")
+    .orderBy((budget) => budget.month.desc())
+    .first();
   invariant(sourceBudget, "No source budget found");
-  return prisma.budget.create({
-    data: {
-      month: requestedMonthString,
-      income: sourceBudget.income,
-      budgetCategories: {
-        create: sourceBudget.budgetCategories.map(({ categoryId, budgetedAmount }) => ({
-          categoryId,
-          budgetedAmount,
-        })),
-      },
-    },
-    include: {
-      budgetCategories: {
-        orderBy: { category: { sortOrder: "asc" } },
-        include: { category: true },
-      },
-    },
-  });
+  return copyBudget(sourceBudget, requestedMonthString);
 }
 
 const inputSchema = object({
@@ -107,16 +78,16 @@ export const getBudgetByMonth = createServerFn()
     const monthString = toISOMonthString(month);
     const [budgetCategories, leftoversMoveLines, destinations] = await Promise.all([
       calculateBalances(budget.budgetCategories, month),
-      getPrisma().moveLine.findMany({
-        where: {
-          destination: true,
-          move: { leftoversMonth: monthString },
-          category: {
-            OR: [{ deletedMonth: null }, { deletedMonth: { gt: monthString } }],
-          },
-        },
-        select: { categoryId: true },
-      }),
+      getPrisma()
+        .orm.public.MoveLine.where({ destination: true })
+        .where((line) => line.move.some({ leftoversMonth: monthString }))
+        .where((line) =>
+          line.category.some((category) =>
+            or(category.deletedMonth.isNull(), category.deletedMonth.gt(monthString)),
+          ),
+        )
+        .select("categoryId")
+        .all(),
       getLeftoversDestinations(month),
     ]);
     const leftoversDestinations = destinations.map(({ id, name, accumulating }) => ({

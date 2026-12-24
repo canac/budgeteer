@@ -11,25 +11,25 @@ describe("restoreTransaction", () => {
 
     await restoreTransaction({ data: { id: external.id } });
 
-    const updated = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: external.id },
-    });
+    const updated = await prisma.orm.public.ExternalTransaction.where({
+      id: external.id,
+    }).firstOrThrow();
     expect(updated.reviewed).toBe(false);
   });
 
   it("skips accepted transactions", async () => {
     const external = await createExternalTransaction({
       reviewed: true,
-      transaction: { create: transaction() },
+      transaction: (relation) => relation.create(transaction()),
     });
 
     await expect(() => restoreTransaction({ data: { id: external.id } })).rejects.toThrow(
-      "No record was found for an update.",
+      "No record was found to update",
     );
 
-    const unchanged = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: external.id },
-    });
+    const unchanged = await prisma.orm.public.ExternalTransaction.where({
+      id: external.id,
+    }).firstOrThrow();
     expect(unchanged.reviewed).toBe(true);
   });
 });

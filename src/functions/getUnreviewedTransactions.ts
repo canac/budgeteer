@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { object, optional, picklist, string } from "valibot";
-import type { Prisma } from "~/prisma/client";
+import type { Collections } from "~/lib/createPrisma";
 import { cleanVendor } from "~/lib/cleanVendor";
 import { find, pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
@@ -42,12 +42,20 @@ export function suggestRule(
 
 type View = "unreviewed" | "changed" | "dismissed";
 
-const viewWheres = {
-  unreviewed: { reviewed: false, removedAt: null },
+type ExternalTransactions = Collections["ExternalTransaction"];
+
+const viewFilters: Record<View, (transactions: ExternalTransactions) => ExternalTransactions> = {
+  unreviewed: (transactions) => transactions.where({ reviewed: false, removedAt: null }),
   // Removed accepted transactions still appear under "changed"
-  changed: { changedAt: { not: null }, transaction: { isNot: null } },
-  dismissed: { reviewed: true, transaction: { is: null }, removedAt: null },
-} satisfies Record<View, Prisma.ExternalTransactionWhereInput>;
+  changed: (transactions) =>
+    transactions
+      .where(({ changedAt }) => changedAt.isNotNull())
+      .where(({ transaction }) => transaction.some()),
+  dismissed: (transactions) =>
+    transactions
+      .where({ reviewed: true, removedAt: null })
+      .where(({ transaction }) => transaction.none()),
+};
 
 const inputSchema = object({
   page: page(),
@@ -60,20 +68,28 @@ export const getUnreviewedTransactions = createServerFn()
   .validator(validate(inputSchema))
   .handler(async ({ data: { page, pageSize, view, accountId } }) => {
     const prisma = getPrisma();
-    const accountWhere = accountId ? { accountId } : {};
-    const count = (countedView: View) =>
-      prisma.externalTransaction.count({ where: { ...viewWheres[countedView], ...accountWhere } });
+    const inView = (filteredView: View) =>
+      viewFilters[filteredView](prisma.orm.public.ExternalTransaction).with(
+        (transactions) => accountId && transactions.where({ accountId }),
+      );
+    const count = async (countedView: View) => {
+      const { total } = await inView(countedView).aggregate((aggregate) => ({
+        total: aggregate.count(),
+      }));
+      return total;
+    };
     const [transactions, unreviewed, changed, dismissed] = await Promise.all([
-      prisma.externalTransaction.findMany({
-        where: { ...viewWheres[view], ...accountWhere },
-        orderBy: [{ date: "desc" }, { id: "asc" }],
-        include: {
-          account: true,
-          transaction: { include: { transactionCategories: true } },
-        },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
+      inView(view)
+        .orderBy([(transaction) => transaction.date.desc(), (transaction) => transaction.id.asc()])
+        .include("account")
+        .include("transaction", (transaction) =>
+          transaction.include("transactionCategories", (splits) =>
+            splits.orderBy(({ id }) => id.asc()),
+          ),
+        )
+        .offset((page - 1) * pageSize)
+        .limit(pageSize)
+        .all(),
       count("unreviewed"),
       count("changed"),
       count("dismissed"),

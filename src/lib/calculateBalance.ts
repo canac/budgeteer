@@ -1,6 +1,7 @@
+import { and } from "@prisma/orm-postgres/orm-client";
 import { partition } from "@std/collections";
 import { endOfMonth, parseISO, subMonths } from "date-fns";
-import type { BudgetCategory, Category } from "~/prisma/client";
+import type { BudgetCategory, Category } from "~/lib/models";
 import { find, pluck } from "~/lib/collections";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
@@ -24,34 +25,32 @@ export async function sumActivity(
 ): Promise<Map<string, number>> {
   const prisma = getPrisma();
   const [splits, lines, adjustments] = await Promise.all([
-    prisma.transactionCategory.groupBy({
-      by: ["categoryId"],
-      where: {
-        categoryId: { in: categoryIds },
-        transaction: {
-          date: {
-            gte: from && toISODateString(parseISO(from)),
-            lte: toISODateString(endOfMonth(parseISO(to))),
-          },
-        },
-      },
-      _sum: { amount: true },
-    }),
-    prisma.moveLine.groupBy({
-      by: ["categoryId"],
-      where: { categoryId: { in: categoryIds }, month: { gte: from, lte: to } },
-      _sum: { amount: true },
-    }),
-    prisma.balanceAdjustment.groupBy({
-      by: ["categoryId"],
-      where: { categoryId: { in: categoryIds }, month: { gte: from, lte: to } },
-      _sum: { amount: true },
-    }),
+    prisma.orm.public.TransactionCategory.where(({ categoryId }) => categoryId.in(categoryIds))
+      .where(({ transaction }) =>
+        transaction.some(({ date }) =>
+          and(
+            ...(from === undefined ? [] : [date.gte(toISODateString(parseISO(from)))]),
+            date.lte(toISODateString(endOfMonth(parseISO(to)))),
+          ),
+        ),
+      )
+      .groupBy("categoryId")
+      .aggregate((aggregate) => ({ total: aggregate.sum("amount") })),
+    prisma.orm.public.MoveLine.where(({ categoryId }) => categoryId.in(categoryIds))
+      .with((query) => from !== undefined && query.where(({ month }) => month.gte(from)))
+      .where(({ month }) => month.lte(to))
+      .groupBy("categoryId")
+      .aggregate((aggregate) => ({ total: aggregate.sum("amount") })),
+    prisma.orm.public.BalanceAdjustment.where(({ categoryId }) => categoryId.in(categoryIds))
+      .with((query) => from !== undefined && query.where(({ month }) => month.gte(from)))
+      .where(({ month }) => month.lte(to))
+      .groupBy("categoryId")
+      .aggregate((aggregate) => ({ total: aggregate.sum("amount") })),
   ]);
 
   const totals = new Map<string, number>();
-  for (const { categoryId, _sum } of [...splits, ...lines, ...adjustments]) {
-    totals.set(categoryId, (totals.get(categoryId) ?? 0) + (_sum.amount ?? 0));
+  for (const { categoryId, total } of [...splits, ...lines, ...adjustments]) {
+    totals.set(categoryId, (totals.get(categoryId) ?? 0) + (total ?? 0));
   }
   return totals;
 }
@@ -73,22 +72,14 @@ export async function calculateBalances<BC extends BudgetCategoryWithCategory>(
   const [monthTotals, fundTotals, regularBudgeted, fundBudgeted] = await Promise.all([
     sumActivity(pluck(budgetCategories, "categoryId"), { from: monthString, to: monthString }),
     sumActivity(fundCategoryIds, { to: monthString }),
-    prisma.budgetCategory.groupBy({
-      by: ["categoryId"],
-      where: {
-        categoryId: { in: regularCategoryIds },
-        budget: { month: monthString },
-      },
-      _sum: { budgetedAmount: true },
-    }),
-    prisma.budgetCategory.groupBy({
-      by: ["categoryId"],
-      where: {
-        categoryId: { in: fundCategoryIds },
-        budget: { month: { lte: monthString } },
-      },
-      _sum: { budgetedAmount: true },
-    }),
+    prisma.orm.public.BudgetCategory.where(({ categoryId }) => categoryId.in(regularCategoryIds))
+      .where(({ budget }) => budget.some({ month: monthString }))
+      .groupBy("categoryId")
+      .aggregate((aggregate) => ({ total: aggregate.sum("budgetedAmount") })),
+    prisma.orm.public.BudgetCategory.where(({ categoryId }) => categoryId.in(fundCategoryIds))
+      .where(({ budget }) => budget.some(({ month }) => month.lte(monthString)))
+      .groupBy("categoryId")
+      .aggregate((aggregate) => ({ total: aggregate.sum("budgetedAmount") })),
   ]);
 
   return budgetCategories.map((budgetCategory) => {
@@ -97,8 +88,7 @@ export async function calculateBalances<BC extends BudgetCategoryWithCategory>(
     const monthTotal = monthTotals.get(categoryId) ?? 0;
     const activityTotal = isCategoryFund ? (fundTotals.get(categoryId) ?? 0) : monthTotal;
     const budgeted =
-      find(isCategoryFund ? fundBudgeted : regularBudgeted, "categoryId", categoryId)?._sum
-        .budgetedAmount ?? 0;
+      find(isCategoryFund ? fundBudgeted : regularBudgeted, "categoryId", categoryId)?.total ?? 0;
 
     return {
       ...budgetCategory,
@@ -115,14 +105,13 @@ async function getTotalBudgetedAmount({
   month: string;
   category: Pick<Category, "id" | "accumulating">;
 }): Promise<number> {
-  const aggregateBudgetCategories = await getPrisma().budgetCategory.aggregate({
-    _sum: { budgetedAmount: true },
-    where: {
-      categoryId: category.id,
-      budget: { month: category.accumulating ? { lte: month } : month },
-    },
-  });
-  return aggregateBudgetCategories._sum.budgetedAmount ?? 0;
+  const { total } = await getPrisma()
+    .orm.public.BudgetCategory.where({ categoryId: category.id })
+    .where(({ budget }) =>
+      budget.some((row) => (category.accumulating ? row.month.lte(month) : row.month.eq(month))),
+    )
+    .aggregate((aggregate) => ({ total: aggregate.sum("budgetedAmount") }));
+  return total ?? 0;
 }
 
 export async function calculateCategoryBalance({

@@ -10,15 +10,9 @@ export const createTransaction = createServerFn({ method: "POST" })
   .handler(async ({ data: { categories, ...attributes } }) => {
     ensureValid(await validateTransactionDate(attributes.date, pluck(categories, "categoryId")));
 
-    return getPrisma().transaction.create({
-      data: {
-        ...attributes,
-        transactionCategories: {
-          create: categories.map(({ categoryId, amount }) => ({
-            categoryId,
-            amount,
-          })),
-        },
-      },
+    return getPrisma().orm.public.Transaction.create({
+      ...attributes,
+      transactionCategories: (split) =>
+        split.create(categories.map(({ categoryId, amount }) => ({ categoryId, amount }))),
     });
   });

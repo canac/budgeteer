@@ -16,20 +16,17 @@ export const getVendors = createServerFn()
   .validator(validate(inputSchema))
   .handler(async ({ data }) => {
     const months = data?.months;
-    const vendors = await getPrisma().transaction.findMany({
-      where: {
-        date:
-          months === undefined
-            ? undefined
-            : { gte: toISODateString(subMonths(new Date(), months)) },
-      },
-      select: {
-        vendor: true,
-      },
-      distinct: ["vendor"],
-      orderBy: {
-        vendor: "asc",
-      },
-    });
+    const vendors = await getPrisma()
+      .orm.public.Transaction.with(
+        (transactions) =>
+          months !== undefined &&
+          transactions.where(({ date }) =>
+            date.gte(toISODateString(subMonths(new Date(), months))),
+          ),
+      )
+      .select("vendor")
+      .distinct("vendor")
+      .orderBy(({ vendor }) => vendor.asc())
+      .all();
     return pluck(vendors, "vendor");
   });

@@ -4,10 +4,10 @@ import { object } from "valibot";
 import {
   type ActivityRow,
   moveRow,
-  moveRowInclude,
   newestFirst,
   transactionRow,
-  transactionRowInclude,
+  withMoveLines,
+  withSplits,
 } from "~/lib/activityRows";
 import { toISODateString, toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
@@ -23,19 +23,15 @@ export const getBudgetTransactions = createServerFn()
     const prisma = getPrisma();
     const monthString = toISOMonthString(month);
     const [transactions, moves] = await Promise.all([
-      prisma.transaction.findMany({
-        where: {
-          date: {
-            gte: toISODateString(startOfMonth(month)),
-            lte: toISODateString(endOfMonth(month)),
-          },
-        },
-        include: transactionRowInclude,
-      }),
-      prisma.move.findMany({
-        where: { lines: { some: { month: monthString } } },
-        include: moveRowInclude,
-      }),
+      prisma.orm.public.Transaction.where((transaction) =>
+        transaction.date.gte(toISODateString(startOfMonth(month))),
+      )
+        .where((transaction) => transaction.date.lte(toISODateString(endOfMonth(month))))
+        .with(withSplits)
+        .all(),
+      prisma.orm.public.Move.where((move) => move.lines.some({ month: monthString }))
+        .with(withMoveLines)
+        .all(),
     ]);
 
     return [

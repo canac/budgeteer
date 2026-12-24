@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
-import { disconnectPrisma, getPrisma, resetDatabase, setupSchema } from "./helpers";
+import { disconnectPrisma, getPrisma, resetDatabase, setupDatabase } from "./helpers";
 import { server } from "./mswServer";
 
 process.env.PLAID_ENV = "sandbox";
@@ -32,7 +32,7 @@ vi.mock("~/lib/prisma", () => ({
 
 beforeAll(async () => {
   server.listen({ onUnhandledRequest: "error" });
-  await setupSchema();
+  await setupDatabase();
 });
 
 beforeEach(async () => {

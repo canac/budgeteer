@@ -11,22 +11,24 @@ describe("deleteTransaction", () => {
 
     await deleteTransaction({ data: { transactionId: tx.id } });
 
-    const deleted = await prisma.transaction.findUnique({ where: { id: tx.id } });
+    const deleted = await prisma.orm.public.Transaction.where({ id: tx.id }).first();
     expect(deleted).toBeNull();
   });
 
   it("marks the external transaction unreviewed", async () => {
     const external = await createExternalTransaction({
       reviewed: true,
-      transaction: { create: transaction() },
+      transaction: (relation) => relation.create(transaction()),
     });
-    const tx = await prisma.transaction.findUniqueOrThrow({ where: { externalId: external.id } });
+    const tx = await prisma.orm.public.Transaction.where({
+      externalId: external.id,
+    }).firstOrThrow();
 
     await deleteTransaction({ data: { transactionId: tx.id } });
 
-    const updated = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id: external.id },
-    });
+    const updated = await prisma.orm.public.ExternalTransaction.where({
+      id: external.id,
+    }).firstOrThrow();
     expect(updated.reviewed).toBe(false);
   });
 });

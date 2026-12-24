@@ -24,10 +24,9 @@ describe("createTransfer", () => {
   it("moves the amount from the source to the destination in the month", async () => {
     const { id } = await createTransfer({ data: transferData() });
 
-    const lines = await prisma.moveLine.findMany({
-      where: { moveId: id },
-      orderBy: { amount: "asc" },
-    });
+    const lines = await prisma.orm.public.MoveLine.where({ moveId: id })
+      .orderBy(({ amount }) => amount.asc())
+      .all();
     expect(lines).toMatchObject([
       { categoryId: sourceCategoryId, month: "2025-01", amount: -5000, destination: false },
       { categoryId: destinationCategoryId, month: "2025-01", amount: 5000, destination: true },
@@ -39,14 +38,14 @@ describe("createTransfer", () => {
       data: { ...transferData(), description: "Cover overspending" },
     });
 
-    const move = await prisma.move.findUniqueOrThrow({ where: { id } });
+    const move = await prisma.orm.public.Move.where({ id }).firstOrThrow();
     expect(move).toMatchObject({ leftoversMonth: null, description: "Cover overspending" });
   });
 
   it("leaves the description null when omitted", async () => {
     const { id } = await createTransfer({ data: transferData() });
 
-    const move = await prisma.move.findUniqueOrThrow({ where: { id } });
+    const move = await prisma.orm.public.Move.where({ id }).firstOrThrow();
     expect(move.description).toBeNull();
   });
 

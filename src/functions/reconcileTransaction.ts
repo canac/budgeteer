@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { array, minLength, object, optional, pipe, string } from "valibot";
+import { orThrow } from "~/lib/orThrow";
 import { getPrisma } from "~/lib/prisma";
 import { pennies, validate } from "~/lib/schemas";
 
@@ -14,10 +15,9 @@ export const reconcileTransaction = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { id, categories } }) => {
     const prisma = getPrisma();
-    const externalTransaction = await prisma.externalTransaction.findUniqueOrThrow({
-      where: { id },
-      include: { transaction: { include: { transactionCategories: true } } },
-    });
+    const externalTransaction = await prisma.orm.public.ExternalTransaction.where({ id })
+      .include("transaction", (transaction) => transaction.include("transactionCategories"))
+      .firstOrThrow();
 
     const { transaction, changedAt, amount, date } = externalTransaction;
     if (!changedAt || !transaction) {
@@ -38,22 +38,18 @@ export const reconcileTransaction = createServerFn({ method: "POST" })
       throw new Error("Category amounts must sum to transaction amount");
     }
 
-    return prisma.$transaction(async (tx) => {
-      await tx.transactionCategory.deleteMany({
-        where: { transactionId: transaction.id },
-      });
-      const updated = await tx.transaction.update({
-        where: { id: transaction.id },
-        data: {
+    return prisma.transaction(async (tx) => {
+      await tx.orm.public.TransactionCategory.where({ transactionId: transaction.id }).deleteAll();
+      const updated = await orThrow(
+        tx.orm.public.Transaction.where({ id: transaction.id }).updateFirst({
           amount,
           date,
-          transactionCategories: { create: newCategories },
-        },
-      });
-      await tx.externalTransaction.update({
-        where: { id },
-        data: { changedAt: null },
-      });
+          transactionCategories: (split) => split.create(newCategories),
+        }),
+      );
+      await orThrow(
+        tx.orm.public.ExternalTransaction.where({ id }).updateFirst({ changedAt: null }),
+      );
       return updated;
     });
   });

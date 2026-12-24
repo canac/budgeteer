@@ -1,3 +1,4 @@
+import { or } from "@prisma/orm-postgres/orm-client";
 import { createServerFn } from "@tanstack/react-start";
 import { object, string } from "valibot";
 import { applyBalanceAdjustment } from "~/lib/applyBalanceAdjustment";
@@ -16,13 +17,10 @@ export const setCategoryBalance = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { categoryId, month, targetBalance } }) => {
     const monthString = toISOMonthString(month);
-    const category = await getPrisma().category.findUniqueOrThrow({
-      where: {
-        id: categoryId,
-        accumulating: true,
-        OR: [{ deletedMonth: null }, { deletedMonth: { gt: monthString } }],
-      },
-    });
+    const category = await getPrisma()
+      .orm.public.Category.where({ id: categoryId, accumulating: true })
+      .where(({ deletedMonth }) => or(deletedMonth.isNull(), deletedMonth.gt(monthString)))
+      .firstOrThrow();
     const currentBalance = await calculateCategoryBalance({ month, category });
     await applyBalanceAdjustment({ categoryId, month, amount: targetBalance - currentBalance });
   });
