@@ -1,7 +1,5 @@
 import handler from "@tanstack/react-start/server-entry";
 import { env } from "cloudflare:workers";
-import { importAllTransactions } from "./lib/plaid/importAll.ts";
-import { withRequestPrisma } from "./lib/prisma.ts";
 
 export default {
   fetch(request) {
@@ -9,6 +7,11 @@ export default {
   },
 
   async scheduled() {
+    // Loading Prisma statically here exceeds Cloudflare's 1 second Worker startup limit
+    const [{ importAllTransactions }, { withRequestPrisma }] = await Promise.all([
+      import("./lib/plaid/importAll.ts"),
+      import("./lib/prisma.ts"),
+    ]);
     await withRequestPrisma(env.HYPERDRIVE.connectionString, importAllTransactions);
   },
 } satisfies ExportedHandler<Env>;
