@@ -110,7 +110,7 @@ export function ReviewTransactionModal({
       })),
       updateAlias: true,
       remember: suggestedRemember,
-      amountOnly: suggestion?.amountRule ?? false,
+      amountOnly: suggestion?.rule?.scope === "amount",
     },
     validate: (values) => {
       if (values.outcome !== "dismiss") {

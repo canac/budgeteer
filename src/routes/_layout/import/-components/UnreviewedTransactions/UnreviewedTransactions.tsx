@@ -11,14 +11,16 @@ import clsx from "clsx";
 import { parseISO } from "date-fns";
 import { useRef, useState } from "react";
 import type { UnreviewedTransaction } from "~/functions/getUnreviewedTransactions";
+import type { RuleDraft } from "~/lib/ruleLookup";
 import { usePreloadWhenIdle } from "~/hooks/usePreloadWhenIdle";
 import { formatSignedCurrency, shortDateFormatter } from "~/lib/formatters";
-import { RuleBadges } from "~/routes/_layout/import/-components/RuleBadges/RuleBadges";
+import { DynamicRuleModal } from "~/routes/_layout/import/-components/RuleModal/DynamicRuleModal";
 import { List, ListRow } from "~/shared/List/List";
 import {
   DynamicReviewTransactionModal,
   preloadReviewTransactionModal,
 } from "./DynamicReviewTransactionModal";
+import { RulePill } from "./RulePill/RulePill";
 import { type SwipeAction, SwipeActions } from "./SwipeActions/SwipeActions";
 import classes from "./UnreviewedTransactions.module.css";
 import { useExitingItems } from "./useExitingItems";
@@ -31,6 +33,7 @@ interface UnreviewedTransactionsProps {
   onReconcile?: (transaction: UnreviewedTransaction) => void;
   onReviewed: (id: string) => void;
   onRestore?: (id: string) => void;
+  onRuleChange: () => void;
 }
 
 export function UnreviewedTransactions({
@@ -41,12 +44,14 @@ export function UnreviewedTransactions({
   onReconcile,
   onReviewed,
   onRestore,
+  onRuleChange,
 }: UnreviewedTransactionsProps) {
   const [renderedTransactions, onExited] = useExitingItems(transactions, "id");
   const [modalOpen, { open, close }] = useDisclosure(false);
   const [reviewingTransaction, setReviewingTransaction] = useState<
     UnreviewedTransaction | undefined
   >(undefined);
+  const [editingRule, setEditingRule] = useState<RuleDraft | null>(null);
   usePreloadWhenIdle(preloadReviewTransactionModal);
 
   const resolveReviewClosedRef = useRef<() => void>(undefined);
@@ -96,7 +101,16 @@ export function UnreviewedTransactions({
                   </Text>
                 </>
               }
-              tags={<RuleBadges outcome={outcome} />}
+              tags={
+                outcome &&
+                suggestion?.rule && (
+                  <RulePill
+                    outcome={outcome}
+                    rule={suggestion.rule}
+                    onEdit={() => setEditingRule(suggestion.rule)}
+                  />
+                )
+              }
               value={
                 <Text className={transaction.amount >= 0 ? "positive" : undefined}>
                   {formatSignedCurrency(transaction.amount)}
@@ -242,6 +256,13 @@ export function UnreviewedTransactions({
           onClose={handleClose}
           onSave={handleReviewed}
           transaction={reviewingTransaction}
+        />
+      )}
+      {editingRule && (
+        <DynamicRuleModal
+          onClose={() => setEditingRule(null)}
+          onChange={onRuleChange}
+          draft={editingRule}
         />
       )}
     </>

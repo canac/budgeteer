@@ -166,13 +166,13 @@ describe("getUnreviewedTransactions", () => {
 
     const { transactions } = await getUnreviewedTransactions({ data: { page: 1, pageSize: 10 } });
 
-    expect(find(transactions, "vendor", "AMAZON")?.suggestion).toEqual({
+    expect(find(transactions, "vendor", "AMAZON")?.suggestion).toMatchObject({
       vendorAlias: "Amazon",
       outcome: {
         type: "categorize",
         splits: [{ category: { id: category.id, name: "Shopping" }, amount: -1000 }],
       },
-      amountRule: false,
+      rule: { scope: "vendor" },
     });
     expect(find(transactions, "vendor", "UNKNOWN")?.suggestion).toBeNull();
   });
@@ -214,10 +214,10 @@ describe("getUnreviewedTransactions", () => {
 
     const { transactions } = await getUnreviewedTransactions({ data: { page: 1, pageSize: 10 } });
 
-    expect(transactions[0]?.suggestion).toEqual({
+    expect(transactions[0]?.suggestion).toMatchObject({
       vendorAlias: "Bank Verify",
       outcome: { type: "dismiss" },
-      amountRule: false,
+      rule: { scope: "vendor" },
     });
   });
 
@@ -234,7 +234,7 @@ describe("getUnreviewedTransactions", () => {
 
     expect(transactions[0]?.suggestion).toMatchObject({
       outcome: { type: "dismiss" },
-      amountRule: false,
+      rule: { scope: "vendor" },
     });
   });
 
@@ -308,7 +308,7 @@ describe("getUnreviewedTransactions", () => {
 
     const { transactions } = await getUnreviewedTransactions({ data: { page: 1, pageSize: 10 } });
 
-    expect(find(transactions, "amount", -6000)?.suggestion).toEqual({
+    expect(find(transactions, "amount", -6000)?.suggestion).toMatchObject({
       vendorAlias: "Costco",
       outcome: {
         type: "categorize",
@@ -317,7 +317,7 @@ describe("getUnreviewedTransactions", () => {
           { category: { id: snacks.id, name: "Snacks" }, amount: -1000 },
         ],
       },
-      amountRule: true,
+      rule: { scope: "amount" },
     });
     const vendorFallback = (amount: number) => ({
       vendorAlias: "Costco",
@@ -325,10 +325,10 @@ describe("getUnreviewedTransactions", () => {
         type: "categorize",
         splits: [{ category: { id: vendorCategory.id, name: "Shopping" }, amount }],
       },
-      amountRule: false,
+      rule: { scope: "vendor" },
     });
-    expect(find(transactions, "amount", -2500)?.suggestion).toEqual(vendorFallback(-2500));
-    expect(find(transactions, "amount", 6000)?.suggestion).toEqual(vendorFallback(6000));
+    expect(find(transactions, "amount", -2500)?.suggestion).toMatchObject(vendorFallback(-2500));
+    expect(find(transactions, "amount", 6000)?.suggestion).toMatchObject(vendorFallback(6000));
   });
 });
 
@@ -359,7 +359,7 @@ describe("suggestRule", () => {
     expect(suggestRule(rules({ vendorAlias: "Costco" }), amount)).toEqual({
       vendorAlias: "Costco",
       outcome: null,
-      amountRule: false,
+      rule: null,
     });
   });
 
@@ -369,13 +369,13 @@ describe("suggestRule", () => {
         rules({ vendorRule: { type: "categorize", splits: [{ category: groceries }] } }),
         amount,
       ),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: null,
       outcome: {
         type: "categorize",
         splits: [{ category: groceries, amount }],
       },
-      amountRule: false,
+      rule: { scope: "vendor" },
     });
   });
 
@@ -388,23 +388,23 @@ describe("suggestRule", () => {
         }),
         amount,
       ),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: "Costco",
       outcome: {
         type: "categorize",
         splits: [{ category: groceries, amount }],
       },
-      amountRule: false,
+      rule: { scope: "vendor" },
     });
   });
 
   it("suggests dismissing for a dismissing vendor rule", () => {
     expect(
       suggestRule(rules({ vendorAlias: "Bank Verify", vendorRule: { type: "dismiss" } }), amount),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: "Bank Verify",
       outcome: { type: "dismiss" },
-      amountRule: false,
+      rule: { scope: "vendor" },
     });
   });
 
@@ -418,10 +418,10 @@ describe("suggestRule", () => {
         }),
         amount,
       ),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: "Costco",
       outcome: { type: "categorize", splits: [{ category: gas, amount }] },
-      amountRule: true,
+      rule: { scope: "amount" },
     });
   });
 
@@ -433,10 +433,10 @@ describe("suggestRule", () => {
 
     expect(
       suggestRule(rules({ vendorAlias: "Costco", amountRules: [amountRule(splits)] }), amount),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: "Costco",
       outcome: { type: "categorize", splits },
-      amountRule: true,
+      rule: { scope: "amount" },
     });
   });
 
@@ -450,10 +450,10 @@ describe("suggestRule", () => {
         }),
         amount,
       ),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: "Costco",
       outcome: { type: "dismiss" },
-      amountRule: true,
+      rule: { scope: "amount" },
     });
   });
 
@@ -467,10 +467,10 @@ describe("suggestRule", () => {
         }),
         amount,
       ),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: "Costco",
       outcome: { type: "categorize", splits: [{ category: gas, amount }] },
-      amountRule: true,
+      rule: { scope: "amount" },
     });
   });
 
@@ -484,13 +484,38 @@ describe("suggestRule", () => {
         }),
         amount,
       ),
-    ).toEqual({
+    ).toMatchObject({
       vendorAlias: "Costco",
       outcome: {
         type: "categorize",
         splits: [{ category: groceries, amount }],
       },
-      amountRule: false,
+      rule: { scope: "vendor" },
+    });
+  });
+
+  it("includes the vendor rule behind the suggestion", () => {
+    const vendorRules = rules({
+      vendorRule: { type: "categorize", splits: [{ category: groceries }] },
+      amountRules: [amountRule([], -100)],
+    });
+
+    expect(suggestRule(vendorRules, amount)?.rule).toEqual({ scope: "vendor", rule: vendorRules });
+  });
+
+  it("includes the amount rule behind the suggestion", () => {
+    const matching = amountRule([{ category: gas, amount }]);
+
+    expect(
+      suggestRule(
+        rules({ vendorAlias: "Costco", amountRules: [amountRule([], -100), matching] }),
+        amount,
+      )?.rule,
+    ).toEqual({
+      scope: "amount",
+      externalVendor: "COSTCO WHSE",
+      vendor: "Costco",
+      rule: matching,
     });
   });
 

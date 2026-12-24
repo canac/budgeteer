@@ -1,0 +1,18 @@
+.pill {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-xl);
+
+  /* Badges set their own cursor */
+  & > * {
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      opacity: 0.8;
+    }
+  }
+}

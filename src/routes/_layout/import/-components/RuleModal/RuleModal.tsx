@@ -1,7 +1,8 @@
 import { Button, Modal, Radio, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import invariant from "tiny-invariant";
-import type { AmountRule, RuleOutcome, VendorRules } from "~/lib/ruleLookup";
+import type { RuleDraft, RuleOutcome } from "~/lib/ruleLookup";
+import { deleteRule } from "~/functions/deleteRule";
 import { updateRule } from "~/functions/updateRule";
 import { useCategoriesWithBalances } from "~/hooks/useCategoriesWithBalances";
 import { useCategorySplit } from "~/hooks/useCategorySplit";
@@ -16,21 +17,28 @@ import { preloadOnHover } from "~/lib/preloadOnHover";
 import { ModalFooter } from "~/shared/ModalFooter/ModalFooter";
 import { DynamicDeleteRuleModal, preloadDeleteRuleModal } from "./DynamicDeleteRuleModal";
 
-export type RuleDraft =
-  | { scope: "vendor"; rule: VendorRules }
-  | { scope: "amount"; externalVendor: string; vendor: string; rule: AmountRule };
-
 export interface RuleModalProps {
   onClose: () => void;
-  onSave: () => void;
-  onDelete: () => Promise<void>;
+  /** Called after the rule is updated or deleted. */
+  onChange: () => void;
   draft: RuleDraft;
 }
 
-export function RuleModal({ onClose, onSave, onDelete, draft }: RuleModalProps) {
+export function RuleModal({ onClose, onChange, draft }: RuleModalProps) {
   const categories = useCategoriesWithBalances();
   const { close, modalProps } = useOpened({ onClose });
-  const deletion = useConfirmDelete({ close, onDelete });
+  const deletion = useConfirmDelete({
+    close,
+    onDelete: async () => {
+      await deleteRule({
+        data:
+          draft.scope === "vendor"
+            ? { scope: "vendor", externalVendor: draft.rule.externalVendor }
+            : { scope: "amount", id: draft.rule.id },
+      });
+      onChange();
+    },
+  });
 
   const amountDraft = draft.scope === "amount" ? draft : null;
   const externalVendor =
@@ -123,7 +131,7 @@ export function RuleModal({ onClose, onSave, onDelete, draft }: RuleModalProps) 
       });
     }
     close();
-    onSave();
+    onChange();
   });
 
   const { outcome } = form.getValues();

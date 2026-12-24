@@ -243,6 +243,7 @@ function ImportTransactionsPage() {
         onReconcile={handleReconcile}
         onReviewed={handleReviewed}
         onRestore={handleRestore}
+        onRuleChange={() => void router.invalidate()}
       />
       {totalPages > 1 && (
         <Group justify="center">

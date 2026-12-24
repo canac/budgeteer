@@ -4,23 +4,28 @@ import type { Collections } from "~/lib/createPrisma";
 import { cleanVendor } from "~/lib/cleanVendor";
 import { find, pluck } from "~/lib/collections";
 import { getPrisma } from "~/lib/prisma";
-import { loadRules, type RuleOutcome, type VendorRules } from "~/lib/ruleLookup";
+import { loadRules, type RuleDraft, type RuleOutcome, type VendorRules } from "~/lib/ruleLookup";
 import { page, pageSize, validate } from "~/lib/schemas";
 
-interface Suggestion {
-  vendorAlias: string | null;
-  /** null suggests only the alias */
-  outcome: RuleOutcome | null;
-  amountRule: boolean;
-}
+type Suggestion =
+  | { vendorAlias: string | null; outcome: RuleOutcome; rule: RuleDraft }
+  /** Suggests only the alias */
+  | { vendorAlias: string; outcome: null; rule: null };
 
-export function suggestRule(
-  { vendorAlias, vendorRule, amountRules }: VendorRules,
-  amount: number,
-): Suggestion | null {
+export function suggestRule(vendorRules: VendorRules, amount: number): Suggestion | null {
+  const { externalVendor, vendorAlias, vendorRule, amountRules } = vendorRules;
   const amountRule = find(amountRules, "amount", amount);
   if (amountRule) {
-    return { vendorAlias, outcome: amountRule.outcome, amountRule: true };
+    return {
+      vendorAlias,
+      outcome: amountRule.outcome,
+      rule: {
+        scope: "amount",
+        externalVendor,
+        vendor: vendorAlias ?? externalVendor,
+        rule: amountRule,
+      },
+    };
   }
 
   if (vendorRule) {
@@ -33,11 +38,11 @@ export function suggestRule(
               splits: vendorRule.splits.map(({ category }) => ({ category, amount })),
             }
           : vendorRule,
-      amountRule: false,
+      rule: { scope: "vendor", rule: vendorRules },
     };
   }
 
-  return vendorAlias ? { vendorAlias, outcome: null, amountRule: false } : null;
+  return vendorAlias ? { vendorAlias, outcome: null, rule: null } : null;
 }
 
 type View = "unreviewed" | "changed" | "dismissed";

@@ -29,6 +29,11 @@ export interface VendorRules {
   amountRules: AmountRule[];
 }
 
+/** A single rule to show or edit */
+export type RuleDraft =
+  | { scope: "vendor"; rule: VendorRules }
+  | { scope: "amount"; externalVendor: string; vendor: string; rule: AmountRule };
+
 function toOutcome<Split>(splits: Split[]): RuleOutcome<Split> {
   // No splits dismisses
   return splits.length > 0 ? { type: "categorize", splits } : { type: "dismiss" };
