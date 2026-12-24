@@ -1,16 +1,11 @@
 import type { UseFormReturnType } from "@mantine/form";
 import type { ReactNode } from "react";
+import type { CategoryWithBalance } from "~/hooks/useCategoriesWithBalances";
 import type { CategorySplitFormValues } from "~/lib/categorySplit";
 import { reconcileCategoryAmounts, remainingAmount } from "~/lib/categorySplit";
 import { dollarsToPennies } from "~/lib/currencyConversion";
 import { CategoryMultiSelect } from "~/shared/CategoryMultiSelect/CategoryMultiSelect";
 import { CategorySplitFields } from "~/shared/CategorySplitFields/CategorySplitFields";
-
-interface CategoryWithBalance {
-  id: string;
-  name: string;
-  balance: number;
-}
 
 interface CategorySuggestion {
   categoryId: string;
@@ -19,7 +14,10 @@ interface CategorySuggestion {
 
 export interface UseCategorySplitOptions {
   form: UseFormReturnType<CategorySplitFormValues>;
+  /** Every category, so that selected categories missing from `month` still have names */
   categories: CategoryWithBalance[];
+  /** Only categories that exist in this "YYYY-MM" month can be picked */
+  month: string;
   total: number;
   suggestions?: CategorySuggestion[];
 }
@@ -41,6 +39,7 @@ export interface UseCategorySplitResult {
 export function useCategorySplit({
   form,
   categories,
+  month,
   total,
   suggestions,
 }: UseCategorySplitOptions): UseCategorySplitResult {
@@ -63,7 +62,12 @@ export function useCategorySplit({
   return {
     remainingAmount: remaining,
     categorySelect: (
-      <CategoryMultiSelect form={form} categories={categories} suggestions={suggestions} />
+      <CategoryMultiSelect
+        form={form}
+        categories={categories}
+        month={month}
+        suggestions={suggestions}
+      />
     ),
     splitFields: (
       <CategorySplitFields form={form} categories={categories} remainingAmount={remaining} />

@@ -81,7 +81,7 @@ export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawe
         fw={category === undefined ? undefined : "bold"}
       >
         <CategorySelector
-          categories={categories}
+          categories={categories.filter(({ deletedMonth }) => deletedMonth === null)}
           currentCategory={category ?? null}
           onNavigate={close}
         />

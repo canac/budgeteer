@@ -60,11 +60,12 @@ export const Route = createFileRoute("/_layout/search")({
     sort,
   }),
   loader: async ({ deps: { page, sort, ...filters } }) => {
-    const [categories, vendors, allAccounts] = await Promise.all([
+    const [allCategories, vendors, allAccounts] = await Promise.all([
       getCategories(),
       getVendors(),
       getExternalAccounts(),
     ]);
+    const categories = allCategories.filter(({ deletedMonth }) => deletedMonth === null);
     const accounts = allAccounts.filter((account) => !account.archived);
     const { transactions, total } = hasFilter(filters)
       ? await searchTransactions({

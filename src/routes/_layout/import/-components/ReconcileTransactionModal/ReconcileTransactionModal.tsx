@@ -2,12 +2,10 @@ import { Button, Modal, Stack, Text } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import { check, forward, object, pipe } from "valibot";
 import type { UnreviewedTransaction } from "~/functions/getUnreviewedTransactions";
-import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
 import { reconcileTransaction } from "~/functions/reconcileTransaction";
+import { useCategoriesWithBalances } from "~/hooks/useCategoriesWithBalances";
 import { useCategorySplit } from "~/hooks/useCategorySplit";
 import { useOpened } from "~/hooks/useOpened";
-import { useServerFnData } from "~/hooks/useServerFnData";
-import { activeCategories } from "~/lib/activeCategories";
 import {
   CATEGORY_TOTAL_MISMATCH,
   categorySplitFields,
@@ -28,7 +26,7 @@ export function ReconcileTransactionModal({
   onSave,
   transaction,
 }: ReconcileTransactionModalProps) {
-  const categories = useServerFnData(getCategoriesWithBalances) ?? [];
+  const categories = useCategoriesWithBalances();
   const { close, modalProps } = useOpened({ onClose });
 
   const sign = transaction.amount < 0 ? -1 : 1;
@@ -61,7 +59,8 @@ export function ReconcileTransactionModal({
 
   const { categorySelect, splitFields } = useCategorySplit({
     form,
-    categories: activeCategories(categories, transaction.date.slice(0, 7)),
+    categories,
+    month: transaction.date.slice(0, 7),
     total: totalDollars,
   });
 

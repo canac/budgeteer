@@ -17,15 +17,14 @@ import { extractErrorMessage } from "src/lib/error";
 import { boolean, check, forward, minLength, object, parse, pipe, string } from "valibot";
 import { createTransaction } from "~/functions/createTransaction";
 import { editTransaction } from "~/functions/editTransaction";
-import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
 import { getFirstMonth } from "~/functions/getFirstMonth";
 import { getVendors } from "~/functions/getVendors";
+import { useCategoriesWithBalances } from "~/hooks/useCategoriesWithBalances";
 import { useCategorySplit } from "~/hooks/useCategorySplit";
 import { useConfirmDelete } from "~/hooks/useConfirmDelete";
 import { useOpened } from "~/hooks/useOpened";
 import { useServerFnData } from "~/hooks/useServerFnData";
 import { useToday } from "~/hooks/useToday";
-import { activeCategories } from "~/lib/activeCategories";
 import {
   CATEGORY_TOTAL_MISMATCH,
   categorySplitFields,
@@ -91,7 +90,7 @@ export function TransactionModal({
   readOnlyReason,
 }: TransactionModalProps) {
   const vendors = useServerFnData(getVendors) ?? [];
-  const categories = useServerFnData(getCategoriesWithBalances) ?? [];
+  const categories = useCategoriesWithBalances();
   const firstMonth = useServerFnData(getFirstMonth);
   const { close, modalProps } = useOpened({ onClose });
   const deletion = useConfirmDelete({ close, onDelete });
@@ -134,7 +133,8 @@ export function TransactionModal({
   const categoryMonth = date.length >= 7 ? date.slice(0, 7) : toISOMonthString(today);
   const { categorySelect, splitFields } = useCategorySplit({
     form,
-    categories: activeCategories(categories, categoryMonth),
+    categories,
+    month: categoryMonth,
     total: amount,
   });
 

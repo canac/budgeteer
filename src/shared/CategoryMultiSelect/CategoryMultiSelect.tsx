@@ -1,10 +1,12 @@
 import type { UseFormReturnType } from "@mantine/form";
-import { CheckIcon, MultiSelect } from "@mantine/core";
+import { CheckIcon, MultiSelect, Pill } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { parseISO } from "date-fns";
 import { useRef } from "react";
+import type { CategoryWithBalance } from "~/hooks/useCategoriesWithBalances";
 import type { CategorySplitFormValues } from "~/shared/CategorySplitFields/CategorySplitFields";
 import { useSortedCategories } from "~/hooks/useSortedCategories";
+import { activeCategories } from "~/lib/activeCategories";
 import { find } from "~/lib/collections";
 import { formatCurrency, formatRelativeDate } from "~/lib/formatters";
 import classes from "./CategoryMultiSelect.module.css";
@@ -14,12 +16,6 @@ const toOption = (category: CategoryWithBalance) => ({
   label: category.name,
 });
 
-interface CategoryWithBalance {
-  id: string;
-  name: string;
-  balance: number;
-}
-
 interface CategorySuggestion {
   categoryId: string;
   date: string;
@@ -27,7 +23,10 @@ interface CategorySuggestion {
 
 export interface CategoryMultiSelectProps {
   form: UseFormReturnType<CategorySplitFormValues>;
+  /** Every category, so that selected categories missing from `month` still have names */
   categories: CategoryWithBalance[];
+  /** Only categories that exist in this "YYYY-MM" month can be picked */
+  month: string;
   suggestions?: CategorySuggestion[];
 }
 
@@ -36,9 +35,10 @@ const NO_SUGGESTIONS: CategorySuggestion[] = [];
 export function CategoryMultiSelect({
   form,
   categories,
+  month,
   suggestions = NO_SUGGESTIONS,
 }: CategoryMultiSelectProps) {
-  const sortedCategories = useSortedCategories(categories);
+  const sortedCategories = useSortedCategories(activeCategories(categories, month));
 
   const recent = suggestions.length > 1 ? suggestions : [];
   const suggestedDates = new Map(recent.map(({ categoryId, date }) => [categoryId, date]));
@@ -84,6 +84,11 @@ export function CategoryMultiSelect({
         }
       }}
       classNames={{ groupLabel: classes.groupLabel }}
+      renderPill={({ value, onRemove, disabled }) => (
+        <Pill withRemoveButton onRemove={onRemove} disabled={disabled}>
+          {value !== undefined && find(categories, "id", value)?.name}
+        </Pill>
+      )}
       renderOption={({ option, checked }) => {
         const category = find(categories, "id", option.value);
         const date = suggestedDates.get(option.value);
@@ -92,7 +97,8 @@ export function CategoryMultiSelect({
             <div className={classes.optionRow}>
               {checked && <CheckIcon className={classes.checkIcon} />}
               <span>
-                {option.label} ({formatCurrency(category.balance)})
+                {option.label}
+                {category.balance !== undefined && ` (${formatCurrency(category.balance)})`}
               </span>
               {date && (
                 <span className={classes.optionDate}>{formatRelativeDate(parseISO(date))}</span>

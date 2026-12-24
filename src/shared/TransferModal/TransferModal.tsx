@@ -19,10 +19,9 @@ import { check, forward, object, parse, pipe, string } from "valibot";
 import type { getMove } from "~/functions/getMove";
 import { createTransfer } from "~/functions/createTransfer";
 import { editTransfer } from "~/functions/editTransfer";
-import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
+import { useCategoriesWithBalances } from "~/hooks/useCategoriesWithBalances";
 import { useConfirmDelete } from "~/hooks/useConfirmDelete";
 import { useOpened } from "~/hooks/useOpened";
-import { useServerFnData } from "~/hooks/useServerFnData";
 import { useSortedCategories } from "~/hooks/useSortedCategories";
 import { useToday } from "~/hooks/useToday";
 import { activeCategories } from "~/lib/activeCategories";
@@ -87,7 +86,7 @@ export function TransferModal({
     shouldThrow: false,
     select: (params) => params.month,
   });
-  const categories = useServerFnData(getCategoriesWithBalances) ?? [];
+  const categories = useCategoriesWithBalances();
   const { close, modalProps } = useOpened({ onClose });
   const deletion = useConfirmDelete({ close, onDelete });
   const today = useToday();
@@ -123,7 +122,10 @@ export function TransferModal({
 
   const categoryOptions = sortedCategories.map((category) => ({
     value: category.id,
-    label: `${category.name} (${formatCurrency(category.balance)})`,
+    label:
+      category.balance === undefined
+        ? category.name
+        : `${category.name} (${formatCurrency(category.balance)})`,
   }));
 
   const handleSwitch = () => {

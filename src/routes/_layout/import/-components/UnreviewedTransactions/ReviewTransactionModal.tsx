@@ -16,10 +16,10 @@ import { useCallback } from "react";
 import { boolean, check, forward, minLength, object, picklist, pipe, string } from "valibot";
 import type { UnreviewedTransaction } from "~/functions/getUnreviewedTransactions";
 import type { RuleScope } from "~/lib/saveRule";
-import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
 import { getVendorCategorySuggestions } from "~/functions/getVendorCategorySuggestions";
 import { getVendors } from "~/functions/getVendors";
 import { reviewTransaction } from "~/functions/reviewTransaction";
+import { useCategoriesWithBalances } from "~/hooks/useCategoriesWithBalances";
 import { useCategorySplit } from "~/hooks/useCategorySplit";
 import { useOpened } from "~/hooks/useOpened";
 import { useServerFnData } from "~/hooks/useServerFnData";
@@ -47,19 +47,19 @@ export function ReviewTransactionModal({
   onSave,
   transaction,
 }: ReviewTransactionModalProps) {
-  const categories = useServerFnData(getCategoriesWithBalances) ?? [];
+  const categories = useCategoriesWithBalances();
   const vendors = useServerFnData(getVendors) ?? [];
   const { close, modalProps } = useOpened({ onClose });
 
   const { suggestion } = transaction;
   const vendor = suggestion?.vendorAlias ?? transaction.vendor;
-  const availableCategories = activeCategories(categories, transaction.date);
+  const month = transaction.date.slice(0, 7);
   const loadSuggestions = useCallback(
     ({ signal }: { signal: AbortSignal }) =>
       getVendorCategorySuggestions({ data: { vendor }, signal }),
     [vendor],
   );
-  const availableCategoryIds = pluck(availableCategories, "id");
+  const availableCategoryIds = pluck(activeCategories(categories, month), "id");
   const suggestions = useServerFnData(loadSuggestions)?.filter(({ categoryId }) =>
     availableCategoryIds.includes(categoryId),
   );
@@ -125,7 +125,8 @@ export function ReviewTransactionModal({
 
   const { categorySelect, splitFields } = useCategorySplit({
     form,
-    categories: availableCategories,
+    categories,
+    month,
     total: totalDollars,
     suggestions,
   });

@@ -2,14 +2,12 @@ import { Button, Modal, Radio, Select, Stack, Text, TextInput } from "@mantine/c
 import { useForm } from "@mantine/form";
 import invariant from "tiny-invariant";
 import type { AmountRule, RuleOutcome, VendorRules } from "~/lib/ruleLookup";
-import { getCategoriesWithBalances } from "~/functions/getCategoriesWithBalances";
 import { updateRule } from "~/functions/updateRule";
+import { useCategoriesWithBalances } from "~/hooks/useCategoriesWithBalances";
 import { useCategorySplit } from "~/hooks/useCategorySplit";
 import { useConfirmDelete } from "~/hooks/useConfirmDelete";
 import { useOpened } from "~/hooks/useOpened";
-import { useServerFnData } from "~/hooks/useServerFnData";
 import { useToday } from "~/hooks/useToday";
-import { activeCategories } from "~/lib/activeCategories";
 import { CATEGORY_TOTAL_MISMATCH, splitTotalPennies } from "~/lib/categorySplit";
 import { pluck } from "~/lib/collections";
 import { dollarsToPennies, penniesToDollars } from "~/lib/currencyConversion";
@@ -30,7 +28,7 @@ export interface RuleModalProps {
 }
 
 export function RuleModal({ onClose, onSave, onDelete, draft }: RuleModalProps) {
-  const categories = useServerFnData(getCategoriesWithBalances) ?? [];
+  const categories = useCategoriesWithBalances();
   const { close, modalProps } = useOpened({ onClose });
   const deletion = useConfirmDelete({ close, onDelete });
 
@@ -80,7 +78,8 @@ export function RuleModal({ onClose, onSave, onDelete, draft }: RuleModalProps) 
   const today = useToday();
   const { categorySelect, splitFields } = useCategorySplit({
     form,
-    categories: activeCategories(categories, today.toISOString().slice(0, 7)),
+    categories,
+    month: today.toISOString().slice(0, 7),
     total: totalDollars,
   });
 
