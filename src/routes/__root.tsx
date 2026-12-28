@@ -14,8 +14,13 @@ export const Route = createRootRoute({
       { title: "Budgeteer" },
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      // Mantine green.6, matching the icon background in public/icon.svg and public/manifest.webmanifest
+      { name: "theme-color", content: "#40c057" },
     ],
     links: [
+      { rel: "icon", href: "/icon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/icon-512.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "stylesheet", href: mantineCss },
       { rel: "stylesheet", href: mantineChartsCss },
       { rel: "stylesheet", href: mantineNotificationsCss },

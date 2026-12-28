@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Render the app icon PNG from public/icon.svg"
+#MISE tools={resvg="0.51"}
+
+set -euo pipefail
+
+# iOS and Android both downscale this one size, and neither accepts SVG for home screen icons
+resvg --width 512 --height 512 public/icon.svg public/icon-512.png
