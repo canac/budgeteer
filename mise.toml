@@ -2,10 +2,11 @@ min_version = { soft = "2026.10.4" } # soft because Cloudflare currently uses an
 
 [settings]
 experimental = true
+# Cloudflare Workers builds read .node-version
+idiomatic_version_file_enable_tools = ["node"]
 
 [tools]
 fnox = "1.39"
-node = "26.15.1"
 
 [secrets.fnox]
 
