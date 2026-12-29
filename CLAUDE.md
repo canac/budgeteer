@@ -39,3 +39,7 @@ Use `pnpm` to manage dependencies and run scripts.
 ## Scroll Restoration
 
 `@tanstack/router-core` is patched (`patches/`) so the router skips scroll restoration for anything inside `data-scroll-restoration="off"`. Put it on horizontal swipe scrollers, since the router restores positions by DOM position and writes them onto the wrong element.
+
+## Domain Docs
+
+Use the terms in `GLOSSARY.md` for UI text, code names, and tests. See `docs/agents/domain.md`.

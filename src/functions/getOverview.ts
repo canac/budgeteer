@@ -50,7 +50,7 @@ export const getOverview = createServerFn().handler(async () => {
   const dayOfMonth = now.getDate();
   const monthProgressionPercentage = dayOfMonth / totalDaysInMonth;
 
-  // Virtual leftover category capturing all non-accumulating categories from previous months
+  // Virtual leftover category capturing all regular categories from previous months
   const [leftoverBudgeted, regularCategories] = await Promise.all([
     prisma.orm.public.BudgetCategory.where((budgetCategory) =>
       budgetCategory.category.some({ accumulating: false }),

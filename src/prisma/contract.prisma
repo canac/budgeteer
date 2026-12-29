@@ -75,7 +75,7 @@ model TransactionCategory {
 }
 
 /// Moves money between categories without touching a bank account. Either a transfer from one category
-/// to another, or a month's leftovers sent to a fund that month or a regular category the next month.
+/// to another, or a month settled into a fund that month or a regular category the next month.
 /// Lines always sum to 0. src/lib/moves.ts enforces this and the shape of both.
 model Move {
   id             String                       @id @onCreate(uuid(7))
@@ -97,7 +97,7 @@ model MoveLine {
   amount      Int
   /// Budget month this line counts toward
   month       String
-  /// Where the move sends money; every move has exactly one, and the rest are its sources
+  /// Where the money goes; every move has exactly one, and the rest are its sources
   destination Boolean                      @default(false)
   moveId      String
   categoryId  String

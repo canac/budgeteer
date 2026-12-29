@@ -14,12 +14,12 @@ import { preloadOnHover } from "~/lib/preloadOnHover";
 import { Clickable } from "~/shared/Clickable/Clickable";
 import { EditIcon } from "~/shared/EditIcon/EditIcon";
 import classes from "./$month.module.css";
-import {
-  DynamicLeftoversTransferModal,
-  preloadLeftoversTransferModal,
-} from "./$month/-components/LeftoversTransferModal/DynamicLeftoversTransferModal";
 import { MantineActionIconLink } from "./$month/-components/MantineActionIconLink/MantineActionIconLink";
 import { MonthSwiper } from "./$month/-components/MonthSwiper/MonthSwiper";
+import {
+  DynamicSettleMonthModal,
+  preloadSettleMonthModal,
+} from "./$month/-components/SettleMonthModal/DynamicSettleMonthModal";
 import { useEditableAmount } from "./$month/-hooks/useEditableAmount";
 
 export const Route = createFileRoute("/_layout/budget/$month")({
@@ -44,12 +44,11 @@ function BudgetLayout() {
     budgetCategories,
     totalBudgetedAmount,
     budgetMonths,
-    leftoverRemaining,
+    totalLeftovers,
     leftoversDestinationIds,
     leftoversDestinations,
   } = Route.useLoaderData();
-  const [leftoversTransferOpened, { open: openLeftoversTransfer, close: closeLeftoversTransfer }] =
-    useDisclosure(false);
+  const [settleOpened, { open: openSettle, close: closeSettle }] = useDisclosure(false);
   const matchRoute = useMatchRoute();
   const today = useToday();
   const onTransactions = !!matchRoute({ to: "/budget/$month/transactions", fuzzy: true });
@@ -67,7 +66,7 @@ function BudgetLayout() {
   const leftovers = budgetCategories.filter(
     ({ category, balance }) => !category.accumulating && balance !== 0,
   );
-  const canTransferLeftovers = parseISO(budget.month) < startOfMonth(today) && leftovers.length > 0;
+  const canSettle = parseISO(budget.month) < startOfMonth(today) && leftovers.length > 0;
 
   const tabLink = onTransactions ? "/budget/$month/transactions" : "/budget/$month/categories";
 
@@ -94,13 +93,13 @@ function BudgetLayout() {
       onSwipe={(month) => router.navigate({ to: tabLink, params: { month }, search: true })}
     >
       <Stack className={clsx(classes.root, "list-column")}>
-        {leftoversTransferOpened && (
-          <DynamicLeftoversTransferModal
+        {settleOpened && (
+          <DynamicSettleMonthModal
             month={budget.month}
             leftovers={leftovers}
             destinations={leftoversDestinations}
             existingDestinationIds={leftoversDestinationIds}
-            onClose={closeLeftoversTransfer}
+            onClose={closeSettle}
             onSave={() => router.invalidate()}
           />
         )}
@@ -186,17 +185,17 @@ function BudgetLayout() {
             )}
             <Clickable
               className={classes.clickableRow}
-              onClick={canTransferLeftovers ? openLeftoversTransfer : undefined}
-              {...(canTransferLeftovers && preloadOnHover(preloadLeftoversTransferModal))}
-              title={canTransferLeftovers ? "Transfer leftovers" : undefined}
+              onClick={canSettle ? openSettle : undefined}
+              {...(canSettle && preloadOnHover(preloadSettleMonthModal))}
+              title={canSettle ? "Settle month" : undefined}
             >
               <Group justify="space-between">
                 <Text className={classes.iconLabel}>
-                  Leftover
-                  {canTransferLeftovers && <EditIcon icon={IconArrowsRightLeft} />}
+                  Leftovers
+                  {canSettle && <EditIcon icon={IconArrowsRightLeft} />}
                 </Text>
-                <Text className={amountSignClassname(leftoverRemaining)}>
-                  {formatCurrency(leftoverRemaining)}
+                <Text className={amountSignClassname(totalLeftovers)}>
+                  {formatCurrency(totalLeftovers)}
                 </Text>
               </Group>
             </Clickable>

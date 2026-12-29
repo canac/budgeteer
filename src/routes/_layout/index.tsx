@@ -111,7 +111,7 @@ function OverviewPage() {
           <Card shadow="sm">
             <Stack gap="xs">
               <Text size="sm" c="dimmed" fw={500}>
-                All-Time Leftover
+                All-Time Leftovers
               </Text>
               <Text className={amountSignClassname(leftoverBalance)} size="xl" fw={700}>
                 {formatCurrency(leftoverBalance)}

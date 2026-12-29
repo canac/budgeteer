@@ -1,7 +1,7 @@
 import { connect, createBudget, createBudgetCategory, createCategory } from "test/mocks.ts";
 import { describe, expect, it } from "vitest";
 import { getOverview } from "./getOverview.ts";
-import { transferLeftovers } from "./transferLeftovers.ts";
+import { settleMonth } from "./settleMonth.ts";
 
 describe("getOverview", () => {
   it("keeps the leftover pool the same after leftovers move between past months", async () => {
@@ -24,7 +24,7 @@ describe("getOverview", () => {
     ]);
     const before = await getOverview();
 
-    await transferLeftovers({ data: { month: "2025-03", destinationCategoryId: destination.id } });
+    await settleMonth({ data: { month: "2025-03", destinationCategoryId: destination.id } });
 
     expect(before.leftoverBalance).toBe(1000);
     expect((await getOverview()).leftoverBalance).toBe(1000);
@@ -49,7 +49,7 @@ describe("getOverview", () => {
       }),
     ]);
 
-    await transferLeftovers({ data: { month: "2025-03", destinationCategoryId: fund.id } });
+    await settleMonth({ data: { month: "2025-03", destinationCategoryId: fund.id } });
 
     expect((await getOverview()).leftoverBalance).toBe(0);
   });

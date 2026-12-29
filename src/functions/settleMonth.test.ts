@@ -12,9 +12,9 @@ import { calculateCategoryBalance } from "~/lib/calculateBalance.ts";
 import { find, pluck } from "~/lib/collections.ts";
 import { orThrow } from "~/lib/orThrow.ts";
 import { getPrisma } from "../../test/helpers.ts";
-import { transferLeftovers } from "./transferLeftovers.ts";
+import { settleMonth } from "./settleMonth.ts";
 
-describe("transferLeftovers", () => {
+describe("settleMonth", () => {
   const prisma = getPrisma();
   const month = "2025-03";
 
@@ -76,7 +76,7 @@ describe("transferLeftovers", () => {
       createLeftover(3000, 4000),
     ]);
 
-    const { id } = await transferLeftovers({
+    const { id } = await settleMonth({
       data: { month, destinationCategoryId: fund.id },
     });
 
@@ -93,12 +93,12 @@ describe("transferLeftovers", () => {
     });
   });
 
-  it("updates the existing transfer into the same destination", async () => {
+  it("updates the existing move into the same destination", async () => {
     const [first, second] = await Promise.all([
       createLeftover(5000, 1000),
       createLeftover(2000, 2000),
     ]);
-    const { id } = await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    const { id } = await settleMonth({ data: { month, destinationCategoryId: fund.id } });
     expect(sourceIds((await getMove(id)).lines)).toEqual([first.id]);
     await Promise.all([
       createTransaction({
@@ -111,7 +111,7 @@ describe("transferLeftovers", () => {
       }),
     ]);
 
-    const updated = await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    const updated = await settleMonth({ data: { month, destinationCategoryId: fund.id } });
 
     expect(updated.id).toBe(id);
     expect(await prisma.orm.public.Move.all()).toHaveLength(1);
@@ -122,15 +122,15 @@ describe("transferLeftovers", () => {
     expect(sourceIds(lines)).toEqual([first.id, second.id].toSorted());
     expect(find(lines, "destination", true)).toMatchObject({ categoryId: fund.id, amount: 2000 });
   });
-  it("replaces the month's transfer into a different destination", async () => {
+  it("replaces the month's move into a different destination", async () => {
     const [leftover, otherFund] = await Promise.all([createLeftover(5000, 1000), createFund()]);
-    const { id } = await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    const { id } = await settleMonth({ data: { month, destinationCategoryId: fund.id } });
     await createTransaction({
       date: "2025-03-20",
       transactionCategories: (split) => split.create({ amount: -1500, categoryId: leftover.id }),
     });
 
-    const created = await transferLeftovers({
+    const created = await settleMonth({
       data: { month, destinationCategoryId: otherFund.id },
     });
 
@@ -146,7 +146,7 @@ describe("transferLeftovers", () => {
 
     await Promise.allSettled(
       [fund, otherFund].map(({ id }) =>
-        transferLeftovers({ data: { month, destinationCategoryId: id } }),
+        settleMonth({ data: { month, destinationCategoryId: id } }),
       ),
     );
 
@@ -161,7 +161,7 @@ describe("transferLeftovers", () => {
     ]);
 
     await expect(() =>
-      transferLeftovers({ data: { month, destinationCategoryId: destination.id } }),
+      settleMonth({ data: { month, destinationCategoryId: destination.id } }),
     ).rejects.toThrow("Destination must exist next month");
   });
 
@@ -180,7 +180,7 @@ describe("transferLeftovers", () => {
       const leftover = await createLeftover(5000, 1000);
 
       await expect(() =>
-        transferLeftovers({ data: { month, destinationCategoryId: leftover.id } }),
+        settleMonth({ data: { month, destinationCategoryId: leftover.id } }),
       ).rejects.toThrow("Destination must exist next month");
     });
 
@@ -188,7 +188,7 @@ describe("transferLeftovers", () => {
       await prisma.orm.public.Budget.where({ month: nextMonth }).deleteFirst();
       const leftover = await createLeftover(5000, 1000);
 
-      await transferLeftovers({ data: { month, destinationCategoryId: leftover.id } });
+      await settleMonth({ data: { month, destinationCategoryId: leftover.id } });
 
       expect(await balance(leftover, nextMonth)).toBe(4000);
     });
@@ -199,7 +199,7 @@ describe("transferLeftovers", () => {
         createLeftover(3000, 4000),
       ]);
 
-      const { id } = await transferLeftovers({
+      const { id } = await settleMonth({
         data: { month, destinationCategoryId: destination.id },
       });
 
@@ -218,7 +218,7 @@ describe("transferLeftovers", () => {
 
     it("updates both halves when run again", async () => {
       const leftover = await createLeftover(5000, 1000);
-      const { id } = await transferLeftovers({
+      const { id } = await settleMonth({
         data: { month, destinationCategoryId: destination.id },
       });
       await createTransaction({
@@ -226,7 +226,7 @@ describe("transferLeftovers", () => {
         transactionCategories: (split) => split.create({ amount: -1500, categoryId: leftover.id }),
       });
 
-      const updated = await transferLeftovers({
+      const updated = await settleMonth({
         data: { month, destinationCategoryId: destination.id },
       });
 
@@ -242,7 +242,7 @@ describe("transferLeftovers", () => {
         addToBudget(destination, 2000),
       ]);
 
-      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+      await settleMonth({ data: { month, destinationCategoryId: destination.id } });
 
       expect(await balance(leftover)).toBe(0);
       expect(await balance(destination)).toBe(0);
@@ -254,14 +254,14 @@ describe("transferLeftovers", () => {
         addToBudget(destination, 2000),
         createLeftover(5000, 1000),
       ]);
-      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+      await settleMonth({ data: { month, destinationCategoryId: destination.id } });
       await createTransaction({
         date: "2025-03-20",
         transactionCategories: (split) =>
           split.create({ amount: -500, categoryId: destination.id }),
       });
 
-      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+      await settleMonth({ data: { month, destinationCategoryId: destination.id } });
 
       expect(await balance(leftover)).toBe(0);
       expect(await balance(destination)).toBe(0);
@@ -271,15 +271,15 @@ describe("transferLeftovers", () => {
     it("swaps between a fund and a regular category", async () => {
       const leftover = await createLeftover(5000, 1000);
 
-      await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
-      await transferLeftovers({ data: { month, destinationCategoryId: destination.id } });
+      await settleMonth({ data: { month, destinationCategoryId: fund.id } });
+      await settleMonth({ data: { month, destinationCategoryId: destination.id } });
 
       expect(await prisma.orm.public.Move.all()).toHaveLength(1);
       expect(await balance(fund)).toBe(0);
       expect(await balance(leftover)).toBe(0);
       expect(await balance(destination, nextMonth)).toBe(4000);
 
-      await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+      await settleMonth({ data: { month, destinationCategoryId: fund.id } });
 
       expect(await prisma.orm.public.Move.all()).toHaveLength(1);
       expect(await balance(fund)).toBe(4000);
@@ -289,11 +289,11 @@ describe("transferLeftovers", () => {
 
     it("keeps last month's leftovers when moving leftovers again", async () => {
       const leftover = await createLeftover(5000, 1000);
-      const { id } = await transferLeftovers({
+      const { id } = await settleMonth({
         data: { month, destinationCategoryId: destination.id },
       });
 
-      await transferLeftovers({
+      await settleMonth({
         data: { month: nextMonth, destinationCategoryId: destination.id },
       });
 
@@ -303,10 +303,10 @@ describe("transferLeftovers", () => {
       expect(await balance(destination, "2025-05")).toBe(4000);
     });
 
-    it("sends nothing next month when leftovers cancel out", async () => {
+    it("moves nothing into next month when leftovers cancel out", async () => {
       await Promise.all([createLeftover(3000, 2000), createLeftover(1000, 2000)]);
 
-      const { id } = await transferLeftovers({
+      const { id } = await settleMonth({
         data: { month, destinationCategoryId: destination.id },
       });
 
@@ -315,13 +315,13 @@ describe("transferLeftovers", () => {
     });
   });
 
-  it("sends nothing to the fund when leftovers cancel out", async () => {
+  it("moves nothing into the fund when leftovers cancel out", async () => {
     const [under, over] = await Promise.all([
       createLeftover(3000, 2000),
       createLeftover(1000, 2000),
     ]);
 
-    const { id } = await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    const { id } = await settleMonth({ data: { month, destinationCategoryId: fund.id } });
 
     expect(await balance(under)).toBe(0);
     expect(await balance(over)).toBe(0);
@@ -340,31 +340,31 @@ describe("transferLeftovers", () => {
     ]);
 
     await expect(() =>
-      transferLeftovers({ data: { month, destinationCategoryId: destination.id } }),
+      settleMonth({ data: { month, destinationCategoryId: destination.id } }),
     ).rejects.toThrow("Destination must exist during the month");
   });
 
-  it("deletes the existing transfer when later spending uses up the leftovers", async () => {
+  it("deletes the existing move when later spending uses up the leftovers", async () => {
     const leftover = await createLeftover(5000, 1000);
-    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    await settleMonth({ data: { month, destinationCategoryId: fund.id } });
     await spend(leftover, 4000);
 
-    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    await settleMonth({ data: { month, destinationCategoryId: fund.id } });
 
     expect(await prisma.orm.public.Move.all()).toHaveLength(0);
     expect(await balance(leftover)).toBe(0);
     expect(await balance(fund)).toBe(0);
   });
 
-  it("updates a transfer into a source that became a fund", async () => {
+  it("updates a move into a source that became a fund", async () => {
     const [source, other] = await Promise.all([
       createLeftover(5000, 1000),
       createLeftover(3000, 1000),
     ]);
-    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    await settleMonth({ data: { month, destinationCategoryId: fund.id } });
     const newFund = await setAccumulating(source, true);
 
-    await transferLeftovers({ data: { month, destinationCategoryId: source.id } });
+    await settleMonth({ data: { month, destinationCategoryId: source.id } });
 
     expect(await balance(newFund)).toBe(6000);
     expect(await balance(other)).toBe(0);
@@ -376,21 +376,21 @@ describe("transferLeftovers", () => {
     await prisma.orm.public.BudgetCategory.where({ categoryId: fund.id }).updateAll({
       budgetedAmount: 500,
     });
-    await transferLeftovers({ data: { month, destinationCategoryId: fund.id } });
+    await settleMonth({ data: { month, destinationCategoryId: fund.id } });
     const regular = await setAccumulating(fund, false);
 
-    await transferLeftovers({ data: { month, destinationCategoryId: otherFund.id } });
+    await settleMonth({ data: { month, destinationCategoryId: otherFund.id } });
 
     expect(await balance(leftover)).toBe(0);
     expect(await balance(regular)).toBe(0);
     expect(await balance(otherFund)).toBe(4500);
   });
 
-  it("rejects when there is nothing to transfer", async () => {
+  it("rejects when there is nothing to settle", async () => {
     await createLeftover(2000, 2000);
 
     await expect(() =>
-      transferLeftovers({ data: { month, destinationCategoryId: fund.id } }),
-    ).rejects.toThrow("Nothing to transfer");
+      settleMonth({ data: { month, destinationCategoryId: fund.id } }),
+    ).rejects.toThrow("Nothing to settle");
   });
 });

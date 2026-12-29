@@ -28,7 +28,7 @@ describe("getCategoriesWithBalances", () => {
     ]);
   });
 
-  it("reports only the current month for non-accumulating categories", async () => {
+  it("reports only the current month for regular categories", async () => {
     const { id } = await createCategory({ accumulating: false, createdMonth: lastMonth });
     await Promise.all([
       createBudgetCategory({
@@ -65,7 +65,7 @@ describe("getCategoriesWithBalances", () => {
     expect(find(categories, "id", id)).toMatchObject({ deletedMonth: thisMonth });
   });
 
-  it("accumulates through the current month for fund categories", async () => {
+  it("accumulates through the current month for funds", async () => {
     const { id } = await createCategory({ accumulating: true, createdMonth: lastMonth });
     await Promise.all([
       createBudgetCategory({

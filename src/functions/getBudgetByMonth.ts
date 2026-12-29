@@ -1,4 +1,3 @@
-import { or } from "@prisma/orm-postgres/orm-client";
 import { redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { isAfter, isBefore, parseISO, startOfMonth } from "date-fns";
@@ -81,11 +80,6 @@ export const getBudgetByMonth = createServerFn()
       getPrisma()
         .orm.public.MoveLine.where({ destination: true })
         .where((line) => line.move.some({ leftoversMonth: monthString }))
-        .where((line) =>
-          line.category.some((category) =>
-            or(category.deletedMonth.isNull(), category.deletedMonth.gt(monthString)),
-          ),
-        )
         .select("categoryId")
         .all(),
       getLeftoversDestinations(month),
@@ -96,15 +90,17 @@ export const getBudgetByMonth = createServerFn()
       /** Null for regular categories, since leftovers reach them next month */
       balance: accumulating ? (find(budgetCategories, "categoryId", id)?.balance ?? null) : null,
     }));
-    const leftoverRemaining = budgetCategories
+    const totalLeftovers = budgetCategories
       .filter((budgetCategory) => !budgetCategory.category.accumulating)
       .reduce((sum, budgetCategory) => sum + budgetCategory.balance, 0);
     return {
       budget,
       month: monthString,
       totalBudgetedAmount,
-      leftoverRemaining,
-      leftoversDestinationIds: pluck(leftoversMoveLines, "categoryId"),
+      totalLeftovers,
+      leftoversDestinationIds: pluck(leftoversMoveLines, "categoryId").filter((id) =>
+        find(destinations, "id", id),
+      ),
       leftoversDestinations,
       budgetCategories: budgetCategories.map((budgetCategory) => ({
         ...budgetCategory,

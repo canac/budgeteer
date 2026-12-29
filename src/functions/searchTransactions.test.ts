@@ -256,7 +256,7 @@ describe("searchTransactions", () => {
     expect(names(result)).toEqual(["Big", "Refund", "Small"]);
   });
 
-  it("sorts moves by the amount sent to the destination", async () => {
+  it("sorts moves by the amount settled into the destination", async () => {
     await Promise.all([
       createTransaction({ vendor: "Purchase", date: "2025-02-20", amount: -500 }),
       createTestMove("Transfer", { month: "2025-01", amount: 1000 }),

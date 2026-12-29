@@ -79,7 +79,7 @@ describe("setCategoryBalance", () => {
     expect(await prisma.orm.public.BalanceAdjustment.all()).toHaveLength(0);
   });
 
-  it("throws when category is non-accumulating", async () => {
+  it("throws when category is regular", async () => {
     const nonAccumulating = await createCategory({
       createdMonth: month,
       accumulating: false,

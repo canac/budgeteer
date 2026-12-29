@@ -104,7 +104,7 @@ type Editing = { readOnlyReason?: string } & (
 );
 
 const readOnlyReasons: Partial<Record<EditTransfer["type"], string>> = {
-  LEFTOVERS: "Cannot edit leftovers transfers",
+  LEFTOVERS: "Cannot edit leftovers",
   ADJUSTMENT: "Cannot edit balance adjustments",
 };
 

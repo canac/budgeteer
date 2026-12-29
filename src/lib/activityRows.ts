@@ -93,7 +93,7 @@ export function moveDate(lines: DatedLine[], listedLines = lines): string {
 
 /**
  * `listedLines` are the lines that belong to the list's month or category, and pick the date.
- * `amount` defaults to what the move sends to its destination.
+ * `amount` defaults to what the move adds to its destination.
  */
 export function moveRow(
   move: Move & { lines: Array<MoveLine & { category: CategoryRef }> },

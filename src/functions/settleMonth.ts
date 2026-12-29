@@ -19,7 +19,7 @@ const inputSchema = object({
  * the next month. Replaces any other leftovers move that month, or deletes it if nothing is left to
  * move.
  */
-export const transferLeftovers = createServerFn({ method: "POST" })
+export const settleMonth = createServerFn({ method: "POST" })
   .validator(validate(inputSchema))
   .handler(async ({ data: { month, destinationCategoryId } }) => {
     const prisma = getPrisma();
@@ -68,7 +68,7 @@ export const transferLeftovers = createServerFn({ method: "POST" })
       if (existing) {
         return orThrow(prisma.orm.public.Move.where({ id: existing.id }).deleteFirst());
       }
-      throw new Error("Nothing to transfer");
+      throw new Error("Nothing to settle");
     }
     const lines = [
       ...sources,

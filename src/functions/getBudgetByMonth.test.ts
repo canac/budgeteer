@@ -2,9 +2,10 @@ import { connect, createBudget, createBudgetCategory, createCategory } from "tes
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Budget, Category } from "~/lib/models.ts";
 import { find, pluck } from "~/lib/collections.ts";
+import { getPrisma } from "../../test/helpers.ts";
 import { createTransfer } from "./createTransfer.ts";
 import { getBudgetByMonth } from "./getBudgetByMonth.ts";
-import { transferLeftovers } from "./transferLeftovers.ts";
+import { settleMonth } from "./settleMonth.ts";
 
 describe("getBudgetByMonth", () => {
   const month = "2025-03";
@@ -48,32 +49,42 @@ describe("getBudgetByMonth", () => {
     find(leftoversDestinations, "id", fundId)?.balance;
 
   it("empties the month's leftovers into a fund", async () => {
-    await transferLeftovers({ data: { month, destinationCategoryId: fundId } });
+    await settleMonth({ data: { month, destinationCategoryId: fundId } });
 
     const months = await getMonths();
     expect(months).toMatchObject([
-      { leftoverRemaining: 0, leftoversDestinationIds: [fundId] },
-      { leftoverRemaining: 0, leftoversDestinationIds: [] },
+      { totalLeftovers: 0, leftoversDestinationIds: [fundId] },
+      { totalLeftovers: 0, leftoversDestinationIds: [] },
     ]);
     expect(months.map((budget) => fundBalance(budget))).toEqual([1000, 1000]);
   });
 
   it("carries leftovers into next month", async () => {
-    await transferLeftovers({ data: { month, destinationCategoryId: regularId } });
+    await settleMonth({ data: { month, destinationCategoryId: regularId } });
 
     expect(await getMonths()).toMatchObject([
-      { leftoverRemaining: 0, leftoversDestinationIds: [regularId] },
-      { leftoverRemaining: 1000, leftoversDestinationIds: [] },
+      { totalLeftovers: 0, leftoversDestinationIds: [regularId] },
+      { totalLeftovers: 1000, leftoversDestinationIds: [] },
     ]);
   });
 
-  it("does not treat a plain transfer as a leftovers transfer", async () => {
+  it("omits a settled destination that can no longer receive leftovers", async () => {
+    await settleMonth({ data: { month, destinationCategoryId: regularId } });
+    await getPrisma()
+      .orm.public.Category.where({ id: regularId })
+      .updateFirst({ deletedMonth: "2025-04" });
+
+    const budget = await getBudgetByMonth({ data: { month } });
+    expect(budget.leftoversDestinationIds).toEqual([]);
+  });
+
+  it("does not treat a transfer as moved leftovers", async () => {
     await createTransfer({
       data: { amount: 400, month, sourceCategoryId: sourceId, destinationCategoryId: fundId },
     });
 
     const budget = await getBudgetByMonth({ data: { month } });
-    expect(budget).toMatchObject({ leftoverRemaining: 600, leftoversDestinationIds: [] });
+    expect(budget).toMatchObject({ totalLeftovers: 600, leftoversDestinationIds: [] });
     expect(fundBalance(budget)).toBe(400);
   });
 
