@@ -1,5 +1,5 @@
 import type { CreateInput } from "@prisma/orm-postgres/orm-client";
-import { faker } from "@faker-js/faker";
+import { faker } from "@faker-js/faker/locale/en";
 import type { Contract } from "~/prisma/contract.d.ts";
 import { getPrisma } from "./helpers";
 
