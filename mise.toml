@@ -5,7 +5,7 @@ experimental = true
 
 [tools]
 fnox = "1.39"
-node = "26.11.1"
+node = "26.15.1"
 
 [secrets.fnox]
 
