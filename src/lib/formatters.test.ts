@@ -1,6 +1,6 @@
 import { parseISO } from "date-fns";
 import { describe, expect, it } from "vitest";
-import { formatRelativeDate } from "./formatters.ts";
+import { formatPastMonth, formatRelativeDate } from "./formatters.ts";
 
 describe("formatRelativeDate", () => {
   const now = parseISO("2026-09-21");
@@ -34,5 +34,19 @@ describe("formatRelativeDate", () => {
   it("counts whole years once past twelve months", () => {
     expect(format("2025-07-02")).toBe("last year");
     expect(format("2020-03-01")).toBe("6 years ago");
+  });
+});
+
+describe("formatPastMonth", () => {
+  it("leaves off the year for the previous month", () => {
+    expect(formatPastMonth("2026-11", "2026-12")).toBe("November");
+  });
+
+  it("leaves off the year at exactly 12 months back", () => {
+    expect(formatPastMonth("2025-12", "2026-12")).toBe("December");
+  });
+
+  it("includes the year at 13 months back", () => {
+    expect(formatPastMonth("2025-11", "2026-12")).toBe("November 2025");
   });
 });

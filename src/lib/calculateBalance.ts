@@ -19,7 +19,7 @@ interface BalanceFields {
  * Sums each category's transaction splits, move lines and balance adjustments that count toward
  * months `from` through `to` (YYYY-MM, inclusive). Omitting `from` sums all history.
  */
-export async function sumActivity(
+async function sumActivity(
   categoryIds: string[],
   { from, to }: { from?: string; to: string },
 ): Promise<Map<string, number>> {

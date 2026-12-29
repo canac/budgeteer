@@ -13,13 +13,13 @@ import { toISOMonthString } from "~/lib/iso";
 import { preloadOnHover } from "~/lib/preloadOnHover";
 import { Clickable } from "~/shared/Clickable/Clickable";
 import { EditIcon } from "~/shared/EditIcon/EditIcon";
-import classes from "./$month.module.css";
-import { MantineActionIconLink } from "./$month/-components/MantineActionIconLink/MantineActionIconLink";
-import { MonthSwiper } from "./$month/-components/MonthSwiper/MonthSwiper";
+import { MantineActionIconLink } from "~/shared/MantineActionIconLink/MantineActionIconLink";
 import {
   DynamicSettleMonthModal,
   preloadSettleMonthModal,
-} from "./$month/-components/SettleMonthModal/DynamicSettleMonthModal";
+} from "~/shared/SettleMonthModal/DynamicSettleMonthModal";
+import classes from "./$month.module.css";
+import { MonthSwiper } from "./$month/-components/MonthSwiper/MonthSwiper";
 import { useEditableAmount } from "./$month/-hooks/useEditableAmount";
 
 export const Route = createFileRoute("/_layout/budget/$month")({

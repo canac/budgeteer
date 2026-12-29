@@ -5,13 +5,15 @@ import { object, parse, string } from "valibot";
 import { settleMonth } from "~/functions/settleMonth";
 import { useOpened } from "~/hooks/useOpened";
 import { useSortedCategories } from "~/hooks/useSortedCategories";
+import { useToday } from "~/hooks/useToday";
 import { find } from "~/lib/collections";
 import {
   amountSignClassname,
   formatCurrency,
+  formatPastMonth,
   fullDateFormatter,
-  monthOnlyFormatter,
 } from "~/lib/formatters";
+import { toISOMonthString } from "~/lib/iso";
 import { ModalFooter } from "~/shared/ModalFooter/ModalFooter";
 
 const formSchema = object({
@@ -39,7 +41,7 @@ export function SettleMonthModal({
 }: SettleMonthModalProps) {
   const { close, modalProps } = useOpened({ onClose });
 
-  const monthName = monthOnlyFormatter.format(parseISO(month));
+  const monthName = formatPastMonth(month, toISOMonthString(useToday()));
   const total = leftovers.reduce((sum, { balance }) => sum + balance, 0);
 
   const destinationOptions = useSortedCategories(destinations).map(({ id, name, balance }) => ({

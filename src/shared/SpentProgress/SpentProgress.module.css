@@ -1,0 +1,11 @@
+.root {
+  position: relative;
+}
+
+.marker {
+  position: absolute;
+  inset-block: -3px;
+  width: 2px;
+  background-color: var(--mantine-color-text);
+  opacity: 0.6;
+}

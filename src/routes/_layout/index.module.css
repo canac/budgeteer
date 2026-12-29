@@ -1,0 +1,15 @@
+.monthIcon {
+  position: relative;
+
+  /* An em space under the icon, since underlines are only drawn beneath text */
+  &::before {
+    content: "\2003";
+  }
+
+  svg {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
+  }
+}

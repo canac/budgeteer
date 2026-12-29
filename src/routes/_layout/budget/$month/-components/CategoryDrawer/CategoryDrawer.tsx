@@ -11,13 +11,13 @@ import { setCategoryBudgetedAmount } from "~/functions/setCategoryBudgetedAmount
 import { setCategoryStartingBalance } from "~/functions/setCategoryStartingBalance";
 import { useOpened } from "~/hooks/useOpened";
 import { amountSignClassname, monthOnlyFormatter } from "~/lib/formatters";
-import { MantineActionIconLink } from "~/routes/_layout/budget/$month/-components/MantineActionIconLink/MantineActionIconLink";
 import { useEditableAmount } from "~/routes/_layout/budget/$month/-hooks/useEditableAmount";
 import { CategoryHeading } from "~/shared/CategoryHeading/CategoryHeading";
 import { Clickable } from "~/shared/Clickable/Clickable";
 import { EditIcon } from "~/shared/EditIcon/EditIcon";
 import { ListRow } from "~/shared/List/List";
-import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
+import { MantineActionIconLink } from "~/shared/MantineActionIconLink/MantineActionIconLink";
+import { SpentSummary } from "~/shared/SpentSummary/SpentSummary";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
 import { TransactionSortMenu } from "~/shared/TransactionSortMenu/TransactionSortMenu";
 import { AddTransactionButton } from "./AddTransactionButton";
@@ -134,7 +134,10 @@ export function CategoryDrawer({ budgetCategory, month, category }: CategoryDraw
               </Group>
             </Clickable>
 
-            <SpentProgress spent={-budgetCategory.transactionTotal} budgeted={budgetedAmount} />
+            <SpentSummary
+              spent={-budgetCategory.transactionTotal}
+              budgeted={budgetCategory.startingBalance}
+            />
 
             <Divider />
 

@@ -1,11 +1,12 @@
 import type { ComponentProps, CSSProperties, HTMLAttributes, Ref } from "react";
-import { Group, Progress, Text } from "@mantine/core";
+import { Group, Text } from "@mantine/core";
 import { IconGripVertical } from "@tabler/icons-react";
 import { getRouteApi, type RegisteredRouter, type RouteById } from "@tanstack/react-router";
 import clsx from "clsx";
 import { formatCurrency } from "~/lib/formatters";
 import { CategoryTypeIcons } from "~/shared/CategoryTypeIcons/CategoryTypeIcons";
 import { MantineLink } from "~/shared/MantineLink/MantineLink";
+import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
 import classes from "./CategoryItem.module.css";
 
 const budgetRoute = getRouteApi("/_layout/budget/$month");
@@ -37,8 +38,7 @@ export function CategoryItem({
 }: CategoryItemProps) {
   const { budget } = budgetRoute.useLoaderData();
 
-  const { budgetedAmount, spent } = budgetCategory;
-  const spentRatio = budgetedAmount > 0 ? spent / budgetedAmount : spent > 0 ? Infinity : 0;
+  const { balance, spent } = budgetCategory;
 
   return (
     <div className={clsx(classes.categoryItem, dragging && classes.dragging, className)} {...props}>
@@ -73,13 +73,14 @@ export function CategoryItem({
           )}
         </Text>
       </MantineLink>
-      <Progress
-        className={classes.progress}
-        value={spentRatio * 100}
-        color={spentRatio > 1 ? "red" : "green"}
-        size="sm"
-        radius="xl"
-      />
+      <div className={classes.progress}>
+        <SpentProgress
+          label={`${budgetCategory.name} spent`}
+          spent={spent}
+          budgeted={balance + spent}
+          size="sm"
+        />
+      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import {
   differenceInMonths,
   differenceInWeeks,
   differenceInYears,
+  parseISO,
 } from "date-fns";
 import { penniesToDollars } from "./currencyConversion";
 
@@ -25,6 +26,13 @@ export const monthFormatter = new Intl.DateTimeFormat("en-US", {
 export const monthOnlyFormatter = new Intl.DateTimeFormat("en-US", {
   month: "long",
 });
+
+/** Names a month (YYYY-MM), with the year only when it is more than 12 months before `currentMonth` */
+export function formatPastMonth(month: string, currentMonth: string): string {
+  const date = parseISO(month);
+  const needsYear = differenceInMonths(parseISO(currentMonth), date) > 12;
+  return (needsYear ? monthFormatter : monthOnlyFormatter).format(date);
+}
 
 const relativeFormatter = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
 
@@ -62,11 +70,6 @@ export function formatSignedCurrency(pennies: number): string {
   const sign = pennies > 0 ? "+" : "";
   return sign + formatCurrency(Math.abs(pennies));
 }
-
-export const percentageFormatter = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  currency: "USD",
-});
 
 /** Get the `positive` or `negative` className for an amount */
 export const amountSignClassname = (amount: number): string =>

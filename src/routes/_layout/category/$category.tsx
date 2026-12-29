@@ -17,7 +17,7 @@ import {
 import { toISOMonthString } from "~/lib/iso";
 import { CategoryHeading } from "~/shared/CategoryHeading/CategoryHeading";
 import { PageContainer } from "~/shared/PageContainer/PageContainer";
-import { SpentProgress } from "~/shared/SpentProgress/SpentProgress";
+import { SpentSummary } from "~/shared/SpentSummary/SpentSummary";
 import { TransactionList } from "~/shared/TransactionList/TransactionList";
 import { TransactionsHeader } from "~/shared/TransactionsHeader/TransactionsHeader";
 import classes from "./$category.module.css";
@@ -190,7 +190,7 @@ function CategoryHistoryPage() {
                 {formatCurrency(currentBalance)}
               </Text>
             </div>
-            <SpentProgress spent={totalSpent} budgeted={totalBudgeted} />
+            <SpentSummary spent={totalSpent} budgeted={totalBudgeted} />
           </Stack>
         </Card>
 

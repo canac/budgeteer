@@ -1,0 +1,54 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  width: 100%;
+  font: inherit;
+}
+
+.chevron {
+  transition: transform 200ms;
+
+  [aria-expanded="true"] & {
+    transform: rotate(180deg);
+  }
+
+  :global([data-reduce-motion]) & {
+    transition: none;
+  }
+}
+
+.items {
+  padding-top: var(--mantine-spacing-xs);
+}
+
+.item {
+  --clickable-bleed-x: var(--mantine-spacing-xs);
+  --clickable-ring-offset: -2px;
+
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+  padding-block: var(--mantine-spacing-xs);
+
+  @media (hover: hover) {
+    &:is(a, [role="button"]):hover::before {
+      background-color: var(--mantine-color-default-hover);
+    }
+  }
+}
+
+/* Gives the link the same hover fill and focus ring as the button items */
+.link {
+  composes: root from "../../../../shared/Clickable/Clickable.module.css";
+}
+
+/* Lines up with the icon buttons on the other items */
+.linkIcon {
+  flex-shrink: 0;
+  margin-inline: auto 5px;
+  color: var(--mantine-color-anchor);
+}

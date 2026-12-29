@@ -1,8 +1,7 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
-import { getDaysInMonth, parseISO, subMonths } from "date-fns";
+import { getDaysInMonth, parseISO } from "date-fns";
 import { copyBudget, withCategories } from "~/lib/budgets";
-import { calculateBalances, sumActivity } from "~/lib/calculateBalance";
-import { pluck } from "~/lib/collections";
+import { calculateBalances } from "~/lib/calculateBalance";
 import { toISOMonthString } from "~/lib/iso";
 import { getPrisma } from "~/lib/prisma";
 
@@ -29,51 +28,31 @@ const getCurrentBudget = createServerOnlyFn(async () => {
 });
 
 export const getOverview = createServerFn().handler(async () => {
-  const prisma = getPrisma();
   const budget = await getCurrentBudget();
   const flexibleCategories = budget.budgetCategories.filter(
     (budgetCategory) => budgetCategory.category.flexible,
   );
-  const budgetCategories = await calculateBalances(flexibleCategories, parseISO(budget.month));
+  const balances = await calculateBalances(flexibleCategories, parseISO(budget.month));
+  const categories = balances.map((budgetCategory) => ({
+    ...budgetCategory,
+    // Unlike the budgeted amount, this includes what a fund carried in from earlier months
+    available: budgetCategory.balance + budgetCategory.spent,
+  }));
 
-  const flexibleSpent = budgetCategories.reduce(
-    (sum, budgetCategory) => sum + budgetCategory.spent,
-    0,
-  );
-  const flexibleBudgeted = flexibleCategories.reduce(
-    (sum, budgetCategory) => sum + budgetCategory.budgetedAmount,
-    0,
-  );
+  const flexibleSpent = categories.reduce((sum, { spent }) => sum + spent, 0);
+  const flexibleAvailable = categories.reduce((sum, { available }) => sum + available, 0);
 
   const now = new Date();
   const totalDaysInMonth = getDaysInMonth(now);
   const dayOfMonth = now.getDate();
   const monthProgressionPercentage = dayOfMonth / totalDaysInMonth;
 
-  // Virtual leftover category capturing all regular categories from previous months
-  const [leftoverBudgeted, regularCategories] = await Promise.all([
-    prisma.orm.public.BudgetCategory.where((budgetCategory) =>
-      budgetCategory.category.some({ accumulating: false }),
-    )
-      .where((budgetCategory) => budgetCategory.budget.some(({ month }) => month.lt(budget.month)))
-      .aggregate((aggregate) => ({ total: aggregate.sum("budgetedAmount") })),
-    prisma.orm.public.Category.where({ accumulating: false }).select("id").all(),
-  ]);
-  const leftoverActivity = await sumActivity(pluck(regularCategories, "id"), {
-    to: toISOMonthString(subMonths(parseISO(budget.month), 1)),
-  });
-  const leftoverBalance = [...leftoverActivity.values()].reduce(
-    (sum, amount) => sum + amount,
-    leftoverBudgeted.total ?? 0,
-  );
-
   return {
     month: budget.month,
     flexibleSpent,
-    flexibleBudgeted,
+    flexibleAvailable,
     monthProgressionPercentage,
-    categories: budgetCategories,
+    categories,
     income: budget.income,
-    leftoverBalance,
   };
 });

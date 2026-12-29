@@ -1,4 +1,4 @@
-import { Badge, Drawer, NavLink } from "@mantine/core";
+import { Drawer, NavLink } from "@mantine/core";
 import {
   IconCalendarMonth,
   IconCategory,
@@ -9,10 +9,12 @@ import {
 } from "@tabler/icons-react";
 import { getRouteApi, useParams } from "@tanstack/react-router";
 import { useOpened } from "~/hooks/useOpened";
+import { countChecklistItems } from "~/lib/checklist";
 import { preloadOnHover } from "~/lib/preloadOnHover";
 import { preloadPreferencesModal } from "~/shared/PreferencesModal/DynamicPreferencesModal";
 import { BudgetMonthSelector } from "./BudgetMonthSelector";
 import { CategorySelector } from "./CategorySelector";
+import { CountBadge } from "./CountBadge";
 import { MantineNavLink } from "./MantineNavLink";
 import classes from "./NavDrawer.module.css";
 
@@ -25,7 +27,8 @@ export interface NavDrawerProps {
 }
 
 export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawerProps) {
-  const { budgetMonths, categories, unreviewedCount } = routeApi.useLoaderData();
+  const { budgetMonths, categories, pastMonths, unreviewedCount } = routeApi.useLoaderData();
+  const checklistCount = countChecklistItems({ pastMonths, unreviewedCount });
   const category = useParams({
     from: "/_layout/category/$category",
     shouldThrow: false,
@@ -52,6 +55,7 @@ export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawe
         to="/"
         label="Overview"
         leftSection={<IconChartBar size={18} />}
+        rightSection={<CountBadge count={checklistCount} />}
         onClick={close}
       />
       <MantineNavLink
@@ -90,13 +94,7 @@ export function NavDrawer({ onClose, currentMonth, onOpenPreferences }: NavDrawe
         to="/import"
         label="Import"
         leftSection={<IconFileImport size={18} />}
-        rightSection={
-          unreviewedCount > 0 && (
-            <Badge color="red" size="sm" radius="xl">
-              {unreviewedCount > 99 ? "99+" : unreviewedCount}
-            </Badge>
-          )
-        }
+        rightSection={<CountBadge count={unreviewedCount} />}
         onClick={close}
       />
       <NavLink

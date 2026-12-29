@@ -4,6 +4,7 @@ import { createFileRoute, Outlet, useParams, useRouter } from "@tanstack/react-r
 import { useEffect } from "react";
 import { getBudgetMonths } from "~/functions/getBudgetMonths";
 import { getCategories } from "~/functions/getCategories";
+import { getPastMonths } from "~/functions/getPastMonths";
 import { getUnreviewedTransactionCount } from "~/functions/getUnreviewedTransactionCount";
 import { usePreloadWhenIdle } from "~/hooks/usePreloadWhenIdle";
 import { useReduceMotion } from "~/hooks/useReduceMotion";
@@ -18,14 +19,22 @@ import { DynamicTransferModal } from "~/shared/TransferModal/DynamicTransferModa
 
 export const Route = createFileRoute("/_layout")({
   component: LayoutRoute,
-  loader: async () => {
-    const [budgetMonths, categories, unreviewedCount] = await Promise.all([
-      getBudgetMonths(),
-      getCategories(),
-      getUnreviewedTransactionCount(),
-    ]);
-    return { budgetMonths, categories, unreviewedCount };
+  loader: {
+    handler: async () => {
+      const [budgetMonths, categories, pastMonths, unreviewedCount] = await Promise.all([
+        getBudgetMonths(),
+        getCategories(),
+        getPastMonths(),
+        getUnreviewedTransactionCount(),
+      ]);
+      return { budgetMonths, categories, pastMonths, unreviewedCount };
+    },
+    // The checklist picks its items on mount, so it can't start from cached data
+    staleReloadMode: "blocking",
   },
+  // This route stays mounted, so opening the overview wouldn't refresh the checklist by default
+  shouldReload: ({ location, preload }) =>
+    !preload && location.pathname === "/" ? true : undefined,
 });
 
 function LayoutRoute() {

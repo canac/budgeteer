@@ -1,56 +1,61 @@
-import { connect, createBudget, createBudgetCategory, createCategory } from "test/mocks.ts";
+import { subMonths } from "date-fns";
+import {
+  connect,
+  createBudget,
+  createBudgetCategory,
+  createCategory,
+  createTransaction,
+} from "test/mocks.ts";
 import { describe, expect, it } from "vitest";
+import { toISODateString, toISOMonthString } from "~/lib/iso.ts";
 import { getOverview } from "./getOverview.ts";
-import { settleMonth } from "./settleMonth.ts";
 
 describe("getOverview", () => {
-  it("keeps the leftover pool the same after leftovers move between past months", async () => {
-    const [budget, source, destination] = await Promise.all([
-      createBudget({ month: "2025-03" }),
-      createCategory({ accumulating: false, createdMonth: "2025-03" }),
-      createCategory({ accumulating: false, createdMonth: "2025-03" }),
+  const today = new Date();
+  const month = toISOMonthString(today);
+  const previousMonth = toISOMonthString(subMonths(today, 1));
+
+  const createSpending = async (accumulating: boolean) => {
+    const [previousBudget, budget, category] = await Promise.all([
+      createBudget({ month: previousMonth }),
+      createBudget({ month }),
+      createCategory({ accumulating, flexible: true, createdMonth: previousMonth }),
     ]);
     await Promise.all([
       createBudgetCategory({
-        budgetedAmount: 1000,
-        category: connect(source.id),
-        budget: connect(budget.id),
+        budgetedAmount: 50000,
+        category: connect(category.id),
+        budget: connect(previousBudget.id),
       }),
       createBudgetCategory({
-        budgetedAmount: 0,
-        category: connect(destination.id),
+        budgetedAmount: 5000,
+        category: connect(category.id),
         budget: connect(budget.id),
       }),
+      createTransaction({
+        date: toISODateString(today),
+        transactionCategories: (split) => split.create({ amount: -20000, categoryId: category.id }),
+      }),
     ]);
-    const before = await getOverview();
+  };
 
-    await settleMonth({ data: { month: "2025-03", destinationCategoryId: destination.id } });
+  it("counts a fund's carried balance as available", async () => {
+    await createSpending(true);
 
-    expect(before.leftoverBalance).toBe(1000);
-    expect((await getOverview()).leftoverBalance).toBe(1000);
+    expect(await getOverview()).toMatchObject({
+      flexibleSpent: 20000,
+      flexibleAvailable: 55000,
+      categories: [{ spent: 20000, available: 55000, balance: 35000 }],
+    });
   });
 
-  it("empties the leftover pool after leftovers move into a fund", async () => {
-    const [budget, source, fund] = await Promise.all([
-      createBudget({ month: "2025-03" }),
-      createCategory({ accumulating: false, createdMonth: "2025-03" }),
-      createCategory({ accumulating: true, createdMonth: "2025-03" }),
-    ]);
-    await Promise.all([
-      createBudgetCategory({
-        budgetedAmount: 1000,
-        category: connect(source.id),
-        budget: connect(budget.id),
-      }),
-      createBudgetCategory({
-        budgetedAmount: 0,
-        category: connect(fund.id),
-        budget: connect(budget.id),
-      }),
-    ]);
+  it("only counts this month's budget as available for a regular category", async () => {
+    await createSpending(false);
 
-    await settleMonth({ data: { month: "2025-03", destinationCategoryId: fund.id } });
-
-    expect((await getOverview()).leftoverBalance).toBe(0);
+    expect(await getOverview()).toMatchObject({
+      flexibleSpent: 20000,
+      flexibleAvailable: 5000,
+      categories: [{ spent: 20000, available: 5000, balance: -15000 }],
+    });
   });
 });
